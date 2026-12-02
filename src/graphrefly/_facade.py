@@ -14,7 +14,7 @@ from weakref import ReferenceType, ref
 
 from graphrefly import _checkpoint
 from graphrefly import _kernel as _k
-from graphrefly._clock import Clock
+from graphrefly._clock import AsyncioClock, Clock
 from graphrefly._kernel.graph import BOUNDARY_NAME_ERROR, NAME_ERROR
 from graphrefly._sentinel import SENTINEL
 from graphrefly.exceptions import (
@@ -711,6 +711,9 @@ class Graph:
         every computed node and replace must carry a recipe (R-node@4, graphrefly-py:D27)."""
 
         _reject_non_bool("require_recipe", require_recipe)
+        if isinstance(clock, AsyncioClock) and clock._thread != get_ident():
+            msg = "the asyncio clock runs on another thread than the graph's"
+            raise GraphReflyValueError(msg)
         self._owner_thread = get_ident()
         self._lifetime = _GraphLifetime(self._owner_thread)
         self._report_to = report

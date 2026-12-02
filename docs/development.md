@@ -107,7 +107,8 @@ reference kernel on random graphs (needs `node`; reads the root checkout only).
   `derived` being `Graph.derived`. `scripts/operator_traces.py` runs the root's canonical traces
   against them, one adapter per family in `scripts/trace_ops`, and writes
   `qualification/operator-traces/report.json`. A restored `latest_async` needs
-  `op.async_recipes(runner)` in the registry (graphrefly-py:D31).
+  `op.async_recipes(runner)` in the registry, and every `latest_async` of that restore
+  runs on that one runner (graphrefly-py:D31).
 - The pause, history, demand and restart modules (`pausable`, `history`, `pullable`,
   `restartable`, graphrefly-py:D28) place ordinary nodes with recipes; `MODULE_RECIPES` goes
   in `restore_graph`'s registry and each `*_of` rebuilds a handle after a restore.

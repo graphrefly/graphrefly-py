@@ -87,6 +87,8 @@ class AsyncioClock:
         if get_ident() != self._thread:
             msg = "an asyncio clock schedules only from the thread that runs its loop"
             raise GraphReflyRuntimeError(msg)
+        if delay_ms == float("inf"):
+            return lambda: None  # it would never fire
         handle = self._loop.call_later(max(delay_ms, 0) / 1000, callback)
         return handle.cancel
 

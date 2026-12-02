@@ -832,3 +832,48 @@ def test_c32_a_later_subscriber_receives_the_last_served_value() -> None:
     a.set(1)
     h.pull("p")
     assert sink(h.node) == [((START,), (DATA, [0, 1]))]
+
+
+# ---- the module review's findings ------------------------------------------------------------
+
+
+def test_a_retry_delay_that_would_overflow_is_capped_by_max_ms() -> None:
+    policy = RetryPolicy(max_attempts=5000, initial_ms=10, factor=2.0, max_ms=30000)
+    assert policy.delay_after(1025) == 30000
+    assert RetryPolicy(max_attempts=5000, initial_ms=10, factor=2.0).delay_after(1500) == float(
+        "inf"
+    )
+
+
+def test_pausable_of_finds_the_lock_state_it_depends_on() -> None:
+    g = Graph()
+    a = g.state(1, name="a")
+    shared = graphrefly.pause_control(g, "shared")
+    p = pausable(g, a, name="pa", control=shared)
+    sink(p.node)
+    rg = restore_graph(round_trip(g), registry=MODULE_RECIPES)
+    before = {row["id"] for row in rg.describe()}
+    handle = pausable_of(rg, "pa")
+    assert {row["id"] for row in rg.describe()} == before  # no new lock state
+    seen = sink(handle.node)
+    handle.pause("l")
+    rg.find("a").set(9)  # type: ignore[union-attr]
+    assert seen[-1] != ((PENDING,), (DATA, 9))  # held
+    handle.resume("l")
+    assert seen[-1] == ((PENDING,), (DATA, 9))
+
+
+def test_an_asyncio_clock_of_another_thread_is_refused_when_the_graph_is_built() -> None:
+    made: list[Any] = []
+
+    def in_loop() -> None:
+        async def main() -> None:
+            made.append(graphrefly.asyncio_clock())
+
+        asyncio.run(main())
+
+    worker = threading.Thread(target=in_loop)
+    worker.start()
+    worker.join()
+    with pytest.raises(graphrefly.GraphReflyValueError, match="another thread"):
+        Graph(clock=made[0])

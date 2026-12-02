@@ -185,9 +185,17 @@ def pausable(
 
 
 def pausable_of(graph: Graph, name: str, control: PauseControl | None = None) -> Pausable:
-    """The handle of the pausable ``name``, after a restore."""
+    """The handle of the pausable ``name``, after a restore: its control is the lock state
+    the pausable depends on, so the handle changes the locks that pause it."""
 
-    return Pausable(_node(graph, name), control or pause_control(graph, name))
+    node = _node(graph, name)
+    if control is None:
+        locks = graph.definition(node).deps[1]
+        if not isinstance(locks, State):
+            msg = f"{name} is not a pausable: its second input is not a lock state"
+            raise GraphReflyValueError(msg)
+        control = PauseControl(locks)
+    return Pausable(node, control)
 
 
 # ---- history (R-history@1) ------------------------------------------------------------------
@@ -408,8 +416,11 @@ class RetryPolicy:
 
         if failed_attempt < 1 or failed_attempt >= self.max_attempts:
             return None
-        delay = self.initial_ms * self.factor ** (failed_attempt - 1)
-        return delay if self.max_ms is None else min(delay, self.max_ms)
+        try:
+            delay = float(self.initial_ms * self.factor ** (failed_attempt - 1))
+        except OverflowError:
+            delay = float("inf")  # capped below where a maximum is given
+        return delay if self.max_ms is None else min(delay, float(self.max_ms))
 
     @property
     def waits(self) -> bool:

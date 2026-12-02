@@ -677,10 +677,7 @@ def _cancel_scope(cancel_scope: object | None) -> None:
 
 
 def _should_suppress_async_error(job: _AsyncJob, error: BaseException) -> bool:
-    # A coroutine closed before it finished, as garbage collection closes an abandoned
-    # task's, raises GeneratorExit in it: the job is gone, which is neither its node's
-    # ERROR nor a fatal error of the graph.
-    return job.cancel_requested or isinstance(error, GeneratorExit) or _is_cancellation_error(error)
+    return job.cancel_requested or _is_cancellation_error(error)
 
 
 type _AsyncBody = Callable[
@@ -719,11 +716,21 @@ def _start_async(
     return stop
 
 
+def _lost_job(error: BaseException) -> BaseException:
+    """A job whose coroutine was closed before it finished, as garbage collection closes an
+    abandoned task's, is lost: that ends its node with ERROR rather than closing the graph."""
+
+    if isinstance(error, GeneratorExit):
+        return GraphReflyRuntimeError("the async job was closed before it finished")
+    return error
+
+
 def _settle_async_error(
     gate: _AsyncCompletionGate | _QueuedCompletionGate, job: _AsyncJob, error: BaseException
 ) -> None:
     if _should_suppress_async_error(job, error):
         return
+    error = _lost_job(error)
     if isinstance(error, Exception):
         gate.error(error, job.can_apply_completion)
     else:
@@ -875,6 +882,7 @@ def async_node[T](
                 except BaseException as error:
                     if _should_suppress_async_error(job, error):
                         return
+                    error = _lost_job(error)
                     if isinstance(error, Exception):
                         gate.error(error, is_current)
                     else:

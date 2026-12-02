@@ -933,7 +933,9 @@ class _Pending:
 
 
 @pytest.mark.parametrize("kind", ["from_awaitable", "async_node"])
-def test_a_job_whose_coroutine_is_closed_unfinished_leaves_the_graph_open(kind: str) -> None:
+def test_a_job_whose_coroutine_is_closed_unfinished_errs_and_leaves_the_graph_open(
+    kind: str,
+) -> None:
     """GeneratorExit, as garbage collection raises in an abandoned task, is not fatal."""
 
     async def pending(*_args: object) -> object:
@@ -949,4 +951,6 @@ def test_a_job_whose_coroutine_is_closed_unfinished_leaves_the_graph_open(kind: 
     seen: list[Any] = []
     node.subscribe(seen.append)
     runner.coroutines[0].close()
-    assert not graph.closed and node.status.output == "open"
+    # The lost job ends its node with ERROR, and the graph stays open.
+    assert not graph.closed and node.status.output == "errored"
+    assert seen[-1][-1] == ("ERROR", "the async job was closed before it finished")

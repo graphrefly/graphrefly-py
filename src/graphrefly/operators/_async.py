@@ -264,7 +264,8 @@ def latest_async(
 def async_recipes(runner: AsyncRunner) -> dict[str, Callable[[Any, RecipeContext], Any]]:
     """The registry entry that restores ``latest_async`` with its jobs on ``runner``, which
     a recipe, being JSON, cannot hold (graphrefly-py:D31): ``restore_graph(cp,
-    registry={**op.OPERATOR_RECIPES, **op.async_recipes(runner)})``."""
+    registry={**op.OPERATOR_RECIPES, **op.async_recipes(runner)})``. Every ``latest_async``
+    of that restore runs its jobs on that one runner."""
 
     if not callable(getattr(runner, "spawn", None)):
         msg = "async_recipes: the runner is a graphrefly.AsyncRunner"
