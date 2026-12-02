@@ -271,6 +271,11 @@ def exhaust_map(
 def _restore(mode: str) -> Callable[[Any, RecipeContext], Any]:
     def factory(config: Any, at: RecipeContext) -> Any:
         capacity = config.get("capacity") if mode == "merge" else None
+        if capacity is not None and (
+            isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1
+        ):
+            msg = f"{at.name}: its saved capacity is not a positive integer"
+            raise GraphReflyValueError(msg)
         return _run(at.graph, at.name, mode, capacity, callback_of(at, config.get("project")))
 
     return factory

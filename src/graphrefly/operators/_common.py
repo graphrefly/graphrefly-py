@@ -4,6 +4,7 @@ arrays (graphrefly-py:D30; O-common@2 of graphrefly operators/contracts.jsonl)."
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from inspect import isasyncgenfunction, iscoroutinefunction
 from typing import Any, Final
 
 from graphrefly import _kernel as _k
@@ -21,11 +22,17 @@ MANUAL: Final[Mapping[str, Any]] = {"complete": "manual", "error": "manual", "in
 type Factory = Callable[[Any, RecipeContext], Any]
 
 
-def check_callable(where: str, callback: object) -> Callable[..., Any]:
-    """Refuse a callback that is not callable, when the operator is built."""
+def check_callable(
+    where: str, callback: object, *, may_be_async: bool = False
+) -> Callable[..., Any]:
+    """Refuse a callback that is not callable, or that is async where the operator needs its
+    result at once, when the operator is built."""
 
     if not callable(callback):
         msg = f"{where}: its callback is a function"
+        raise GraphReflyValueError(msg)
+    if not may_be_async and (iscoroutinefunction(callback) or isasyncgenfunction(callback)):
+        msg = f"{where}: its callback is synchronous; an async one gives a coroutine, not a result"
         raise GraphReflyValueError(msg)
     return callback
 
@@ -91,8 +98,13 @@ def data(values: Iterable[object]) -> list[Any]:
 
 
 def place(graph: Graph, name: str | None, default: str) -> str:
-    """The operator node's name: the one given, or the module default (R-naming@1)."""
+    """The operator node's name: the one given, or the module default (R-naming@1). A name
+    given is refused when nodes already sit under it, since an operator may place its own
+    there, such as ``<name>/inner``."""
 
+    if name is not None and any(node.startswith(f"{name}/") for node in graph._nodes):
+        msg = f"{name}: nodes already sit under this name; give the operator another"
+        raise GraphReflyValueError(msg)
     return graph._module_name(name, default)
 
 

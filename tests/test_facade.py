@@ -1379,7 +1379,8 @@ def test_restore_attributes_sugar_setup_refusals_to_the_node(sugar: str) -> None
         if sugar == "producer":
             g.producer(lambda: None, name="n", recipe=Recipe("bad"))
         else:
-            getattr(g, sugar)([], lambda: None, name="n", recipe=Recipe("bad"))
+            a = g.state(1, name="a")
+            getattr(g, sugar)([a], lambda _v: None, name="n", recipe=Recipe("bad"))
         with pytest.raises(GraphReflyRestoreError) as caught:
             graphrefly.restore_graph(
                 g.checkpoint(),

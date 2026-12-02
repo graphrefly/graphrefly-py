@@ -143,3 +143,70 @@ def test_the_helpers_send_each_element_as_one_array() -> None:
         ],
     }
     assert ot.result_of(trace) == {"id": "T-3", "result": "pass"}
+
+
+def _concat_replace_trace() -> dict[str, Any]:
+    return {
+        "id": "T-4",
+        "detail": "messages",
+        "nodes": [
+            {"id": "a", "state": [1]},
+            {"id": "b", "state": [2]},
+            {"id": "c", "state": [3]},
+            {"id": "d", "state": [4]},
+            {"id": "k1", "op": "concat", "deps": ["a", "b"]},
+        ],
+        "steps": [
+            ["subscribe", "k", "k1"],
+            ["replace", "k1", ["c", "d"]],
+            ["complete", "c"],
+            ["set", "d", 5],
+        ],
+        "expect": [
+            [["k", "k1", [["START"], ["DATA", 1]]]],
+            [["k", "k1", [["START"], ["DATA", 3]]]],
+            [["k", "k1", [["PENDING"], ["RESOLVED"]]], ["k", "k1", [["PENDING"], ["DATA", 4]]]],
+            [["k", "k1", [["PENDING"], ["DATA", 5]]]],
+        ],
+    }
+
+
+def test_a_replace_builds_the_operator_from_its_op_and_args_over_the_new_names() -> None:
+    assert ot.result_of(_concat_replace_trace())["result"] == "pass"
+
+
+@pytest.mark.parametrize(
+    ("node", "step"),
+    [
+        ({"id": "c", "op": "derived", "deps": "a", "args": {"f": "tuple"}}, None),
+        ({"id": "c", "op": "repeat", "deps": ["a"], "args": {"of": {"op": "derived"}}}, None),
+        (
+            {"id": "c", "op": "derived", "deps": ["a"], "args": {"f": "tuple"}},
+            ["replace", "c", "a"],
+        ),
+    ],
+)
+def test_the_runner_refuses_what_the_review_found_it_took(
+    node: dict[str, Any], step: list[Any] | None
+) -> None:
+    trace: dict[str, Any] = {
+        "id": "T-5",
+        "detail": "messages",
+        "nodes": [{"id": "a", "state": [1]}, node],
+        "steps": [step] if step else [["subscribe", "k", "c"]],
+        "expect": [[]],
+    }
+    with pytest.raises(ot.Refused):
+        ot.check_trace(trace)
+
+
+def test_a_map_replaced_over_two_inputs_is_refused() -> None:
+    trace = _concat_replace_trace()
+    trace["nodes"][4] = {"id": "k1", "op": "map", "deps": ["a"], "args": {"f": "double"}}
+    trace["steps"][1] = ["replace", "k1", ["c", "d"]]
+    with pytest.raises(ot.Refused, match="does not take 2"):
+        ot.check_trace(trace)
+
+
+def test_a_tuple_payload_does_not_match_a_list() -> None:
+    assert not ot.json_equal([1, 2], (1, 2))

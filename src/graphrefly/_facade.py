@@ -836,6 +836,20 @@ class Graph:
         dep_list = list(deps)
         if callback is None:
             return lambda fn: self.derived(dep_list, fn, name or fn.__name__, recipe=recipe)
+        # derived is the operator of O-derived (graphrefly-py:D30): one input at least, each
+        # distinct (O-common@2), and a callable function, refused when it is built, after
+        # its name is checked.
+        if name is not None:
+            self._new_id(name)
+        if not dep_list:
+            msg = "derived: it takes one input at least"
+            raise GraphReflyValueError(msg)
+        if len({self._node_id(dep) for dep in dep_list}) != len(dep_list):
+            msg = "derived: its inputs are distinct nodes"
+            raise GraphReflyValueError(msg)
+        if not callable(callback):
+            msg = "derived: its callback is a function"
+            raise GraphReflyValueError(msg)
         _reject_async_callable(callback)
         return self._add_node(
             name, dep_list, _derived_run(callback), callback, None, recipe=recipe, sugar="derived"

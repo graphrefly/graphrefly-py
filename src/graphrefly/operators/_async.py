@@ -248,7 +248,7 @@ def latest_async(
     that builds ``f``, it can be restored.
     """
 
-    check_callable("latest_async", f)
+    check_callable("latest_async", f, may_be_async=True)
     _validate_runner(runner)
     run, setup = _latest_async(g, f, runner)
     return g.node(

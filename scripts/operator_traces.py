@@ -126,7 +126,7 @@ OPERATORS: dict[str, OpSpec] = {
         ONE, {"handler", "to"}, callback=("handler", {"follow"}, FOLLOW_HANDLER_OPTIONS)
     ),
     "retry": _spec(SOME, {"of"}, {"maxAttempts", "initialMs", "factor", "maxMs"}),
-    "repeat": _spec(SOME, {"of"}, {"rounds", "retry"}),
+    "repeat": _spec(SOME, {"of", "rounds"}, {"retry"}),
 }
 HELPERS: dict[str, OpSpec] = {
     "arrays": _spec(ONE),
@@ -201,6 +201,8 @@ def _check_operator_node(node_id: str, op: str, deps: list[str], args: dict[str,
     spec = OPERATORS.get(op) or HELPERS.get(op)
     if spec is None:
         raise Refused(f"node {node_id}: unknown op {op}")
+    if not isinstance(deps, list) or not all(isinstance(dep, str) for dep in deps):
+        raise Refused(f"node {node_id}: deps are a list of node ids")
     if len(deps) < spec.min_deps or (spec.max_deps is not None and len(deps) > spec.max_deps):
         raise Refused(f"node {node_id}: {op} does not take {len(deps)} dependencies")
     allowed = set(spec.required | spec.optional)
@@ -261,9 +263,17 @@ def _check_step(
         target = nodes.get(step[1])
         if target is None or target.get("op") not in OPERATORS:
             raise Refused(f"replace of {step[1]}, which is not an operator node of the trace")
+        if not isinstance(step[2], list):
+            raise Refused(f"replace of {step[1]}: its dependencies are a list of node ids")
         for dep in step[2]:
             if dep not in nodes:
                 raise Refused(f"replace of {step[1]} over unknown node {dep}")
+        spec = OPERATORS[target["op"]]
+        count = len(step[2])
+        if count < spec.min_deps or (spec.max_deps is not None and count > spec.max_deps):
+            raise Refused(
+                f"replace of {step[1]}: {target['op']} does not take {count} dependencies"
+            )
     elif kind == "advance":
         if not isinstance(step[1], int) or isinstance(step[1], bool) or step[1] <= 0:
             raise Refused(f"advance by {step[1]}, which is not a positive integer")
@@ -645,11 +655,25 @@ def _apply(run: Run, step: list[Any]) -> None:
 
 
 def _replace(run: Run, node_id: str, dep_ids: list[str]) -> None:
-    """A new instance of the same operator and args over ``dep_ids``, built from its recipe."""
+    """A new instance of the same operator and args over ``dep_ids``: the operator is built
+    from the trace's op and args over those names on a scratch graph, and its recipe gives the
+    real graph's new instance."""
 
     graph = run.graph
     node = _find(graph, node_id)
-    recipe = graph.definition(node).recipe
+    spec = next(n for n in run.trace["nodes"] if n["id"] == node_id)
+    scratch = Graph(clock=ManualClock())
+    for dep in dict.fromkeys(dep_ids):
+        scratch.state(name=dep)
+    scratch_run = Run(run.trace, scratch, ManualClock())
+    Kit(scratch, {}, scratch_run).build(
+        spec["op"], [_find(scratch, dep) for dep in dep_ids], spec.get("args", {}), node_id
+    )
+    built = scratch.definition(_find(scratch, node_id))
+    recipe = built.recipe
+    # The operator's own declared dependencies over those names: concat, for one, declares
+    # only its first source and moves on to the next itself.
+    dep_ids = [dep.name for dep in built.deps]
     if recipe is None:
         raise Refused(f"replace of {node_id}, which has no recipe")
     table = registry()
@@ -680,7 +704,7 @@ def json_equal(expected: Any, actual: Any) -> bool:
         return type(expected) is type(actual) and expected == actual
     if isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
         return expected == actual
-    if isinstance(expected, list) and isinstance(actual, (list, tuple)):
+    if isinstance(expected, list) and isinstance(actual, list):
         return len(expected) == len(actual) and all(
             json_equal(e, a) for e, a in zip(expected, actual, strict=True)
         )
