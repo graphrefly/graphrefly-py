@@ -7,7 +7,9 @@ and nothing else of the root's runner. Run with
 
 which reads ../graphrefly/operators/traces.jsonl and writes
 qualification/operator-traces/report.json. The report has one result for each trace that was not
-succeeded: pass, fail, or not run with one of the README's three reasons.
+succeeded: pass, fail, or not run with one of the README's three reasons. It names the root
+commit whose traces were read and the package commit that ran them, so it refuses to run while
+the root's traces.jsonl or the package's src or scripts differ from those commits.
 """
 
 from __future__ import annotations
@@ -807,7 +809,17 @@ def _git(path: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def report(root: Path, source_revision: str | None = None) -> dict[str, Any]:
+def _unchanged(path: Path, *paths: str) -> None:
+    changed = _git(path, "status", "--porcelain", "--", *paths)
+    if changed:
+        msg = f"uncommitted changes in {path}; the report names only committed work:\n{changed}"
+        raise SystemExit(msg)
+
+
+def report(root: Path) -> dict[str, Any]:
+    package = Path(__file__).resolve().parent.parent
+    _unchanged(root, "operators/traces.jsonl")
+    _unchanged(package, "src", "scripts")
     ledger = root / "operators" / "traces.jsonl"
     raw = ledger.read_bytes()
     traces = [json.loads(line) for line in raw.decode().splitlines() if line.strip()]
@@ -817,12 +829,11 @@ def report(root: Path, source_revision: str | None = None) -> dict[str, Any]:
     for r in results:
         key = r["result"] if r["result"] != "not run" else f"not run: {r['reason']}"
         counts[key] = counts.get(key, 0) + 1
-    package = Path(__file__).resolve().parent.parent
     return {
         "package": "graphrefly-py",
         "root_commit": _git(root, "rev-parse", "HEAD"),
         "traces_sha256": hashlib.sha256(raw).hexdigest(),
-        "source_revision": source_revision or _git(package, "rev-parse", "HEAD"),
+        "source_revision": _git(package, "rev-parse", "HEAD"),
         "operators_shipped": sorted(SHIPPED),
         "not_the_contracts": NOT_THE_CONTRACTS,
         "counts": dict(sorted(counts.items())),
@@ -842,9 +853,8 @@ def main(argv: list[str] | None = None) -> int:
         / "operator-traces"
         / "report.json",
     )
-    parser.add_argument("--source-revision", help="the package revision the report names")
     options = parser.parse_args(argv)
-    result = report(options.root, options.source_revision)
+    result = report(options.root)
     options.out.parent.mkdir(parents=True, exist_ok=True)
     options.out.write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n")
     print(json.dumps(result["counts"]), f"refused as written: {len(result['refused_as_written'])}")

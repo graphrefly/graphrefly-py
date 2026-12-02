@@ -7,6 +7,7 @@ and that a wrong operator fails a trace.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -256,3 +257,22 @@ def test_a_replaced_latest_async_keeps_its_jobs() -> None:
         ],
     }
     assert ot.result_of(trace) == {"id": "T-7", "result": "pass"}
+
+
+def test_the_report_is_refused_while_the_traces_it_would_name_are_uncommitted(
+    tmp_path: Path,
+) -> None:
+    import subprocess
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    traces = tmp_path / "operators" / "traces.jsonl"
+    traces.parent.mkdir()
+    traces.write_text(json.dumps(_derived_trace()) + "\n")
+    git("init", "-q")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "traces")
+    traces.write_text("")
+    with pytest.raises(SystemExit, match="uncommitted changes"):
+        ot.report(tmp_path)

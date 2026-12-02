@@ -25,11 +25,14 @@ uv manages the environment only (`package = false`); tests import the package fr
 ```sh
 PYTHONPATH=src uv run python scripts/bench_kernel.py
 PYTHONPATH=src uv run python scripts/diff_reference.py --count 3000
+PYTHONPATH=src uv run python scripts/operator_traces.py ../graphrefly
 ```
 
 `bench_kernel.py` measures time per node run on the root benchmark scenarios (a
 reference, not a gate); `diff_reference.py` compares sink traces with the root
 reference kernel on random graphs (needs `node`; reads the root checkout only).
+`operator_traces.py` regenerates the operator trace report from a root checkout; it names
+the root commit and this package's commit, so it refuses while either has uncommitted changes.
 
 ## Package layout
 
