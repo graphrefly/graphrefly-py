@@ -1,9 +1,10 @@
-"""The operators of the root's active operator contracts (graphrefly operators/contracts.jsonl,
-https://graphrefly.dev/operators/; graphrefly:D813), with their Python names
-(graphrefly-py:D30): ``from graphrefly import operators as op``.
+"""The operators of the root's active operator contracts (graphrefly:D813; see
+https://github.com/graphrefly/graphrefly/blob/main/operators/README.md), with their Python
+names (graphrefly-py:D30): ``from graphrefly import operators as op``.
 
 Each operator is ``op.<name>(g, inputs..., args..., *, name=None, recipe=None)`` and returns
-its Node. ``OPERATOR_RECIPES`` goes in ``restore_graph``'s registry. ``derived`` is
+its Node. ``OPERATOR_RECIPES`` goes in ``restore_graph``'s registry, with
+``async_recipes(runner)`` for a restored ``latest_async`` (graphrefly-py:D31). ``derived`` is
 ``Graph.derived``.
 """
 
@@ -11,39 +12,131 @@ from __future__ import annotations
 
 from typing import Any
 
-from graphrefly.operators import (
-    _accumulate,
-    _async,
-    _combine,
-    _compare,
-    _gate,
-    _higher_order,
-    _notifier,
-    _recover,
-    _select,
-    _time,
-    _transform,
+from graphrefly.operators._accumulate import RECIPES as _accumulate_recipes
+from graphrefly.operators._accumulate import (
+    reduce,
+    scan,
 )
-
-_FAMILIES = (
-    _transform,
-    _accumulate,
-    _compare,
-    _select,
-    _combine,
-    _notifier,
-    _gate,
-    _higher_order,
-    _time,
-    _recover,
-    _async,
+from graphrefly.operators._async import RECIPES as _async_recipes
+from graphrefly.operators._async import (
+    async_recipes,
+    latest_async,
+)
+from graphrefly.operators._combine import RECIPES as _combine_recipes
+from graphrefly.operators._combine import (
+    concat,
+    merge,
+    race,
+    with_latest_from,
+    zip,
+)
+from graphrefly.operators._compare import RECIPES as _compare_recipes
+from graphrefly.operators._compare import (
+    distinct_until_changed,
+    pairwise,
+)
+from graphrefly.operators._gate import RECIPES as _gate_recipes
+from graphrefly.operators._gate import (
+    pause,
+    valve,
+)
+from graphrefly.operators._higher_order import RECIPES as _higher_order_recipes
+from graphrefly.operators._higher_order import (
+    concat_map,
+    exhaust_map,
+    merge_map,
+    switch_map,
+)
+from graphrefly.operators._notifier import RECIPES as _notifier_recipes
+from graphrefly.operators._notifier import (
+    buffer,
+    buffer_count,
+    sample,
+    take_until,
+)
+from graphrefly.operators._recover import RECIPES as _recover_recipes
+from graphrefly.operators._recover import (
+    catch_error,
+    repeat,
+    retry,
+)
+from graphrefly.operators._select import RECIPES as _select_recipes
+from graphrefly.operators._select import (
+    first,
+    last,
+    skip,
+    take,
+    take_while,
+)
+from graphrefly.operators._time import RECIPES as _time_recipes
+from graphrefly.operators._time import (
+    audit_time,
+    buffer_time,
+    debounce,
+    delay,
+    throttle,
+    timeout,
+)
+from graphrefly.operators._transform import RECIPES as _transform_recipes
+from graphrefly.operators._transform import (
+    filter,
+    map,
+    tap,
 )
 
 #: Every operator recipe reference with its factory, for ``restore_graph``'s registry.
-OPERATOR_RECIPES: dict[str, Any] = {}
-for _family in _FAMILIES:
-    OPERATOR_RECIPES.update(_family.RECIPES)
-    for _name in _family.__all__:
-        globals()[_name] = getattr(_family, _name)
+OPERATOR_RECIPES: dict[str, Any] = {
+    **_transform_recipes,
+    **_accumulate_recipes,
+    **_compare_recipes,
+    **_select_recipes,
+    **_combine_recipes,
+    **_notifier_recipes,
+    **_gate_recipes,
+    **_higher_order_recipes,
+    **_time_recipes,
+    **_recover_recipes,
+    **_async_recipes,
+}
 
-__all__ = ["OPERATOR_RECIPES", *sorted(n for f in _FAMILIES for n in f.__all__)]
+__all__ = [
+    "OPERATOR_RECIPES",
+    "async_recipes",
+    "audit_time",
+    "buffer",
+    "buffer_count",
+    "buffer_time",
+    "catch_error",
+    "concat",
+    "concat_map",
+    "debounce",
+    "delay",
+    "distinct_until_changed",
+    "exhaust_map",
+    "filter",
+    "first",
+    "last",
+    "latest_async",
+    "map",
+    "merge",
+    "merge_map",
+    "pairwise",
+    "pause",
+    "race",
+    "reduce",
+    "repeat",
+    "retry",
+    "sample",
+    "scan",
+    "skip",
+    "switch_map",
+    "take",
+    "take_until",
+    "take_while",
+    "tap",
+    "throttle",
+    "timeout",
+    "valve",
+    "with_latest_from",
+    "zip",
+]

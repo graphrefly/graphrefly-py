@@ -8,7 +8,7 @@ import ast
 import json
 import re
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -46,8 +46,9 @@ def write_if_changed(path: Path, text: str, check: bool, changed: list[str]) -> 
     path.write_text(text, encoding="utf-8")
 
 
-def exported_names() -> list[str]:
-    module = ast.parse(read_text(PACKAGE / "__init__.py"), filename=str(PACKAGE / "__init__.py"))
+def exported_names(init: Path | None = None) -> list[str]:
+    init = init or PACKAGE / "__init__.py"
+    module = ast.parse(read_text(init), filename=str(init))
     for node in module.body:
         if isinstance(node, ast.Assign):
             for target in node.targets:
@@ -358,6 +359,15 @@ def main() -> None:
         slug = unique_slug_for(name, module[name], slug_counts, used_slugs)
         used_slugs.add(slug)
         pages.append(render_page(name, module[name], slug))
+    # graphrefly.operators (graphrefly-py:D30): each operator page links its contract.
+    operators = module["operators"]
+    for name in exported_names(PACKAGE / "operators" / "__init__.py"):
+        page = render_page(f"operators.{name}", operators[name], f"operators-{slug_for(name)}")
+        contract = (
+            "\nThe behavior is the root's operator contract: "
+            "[the operator contracts](https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).\n"
+        )
+        pages.append(replace(page, category="Operators", markdown=page.markdown + contract))
     changed: list[str] = []
 
     if not args.check:

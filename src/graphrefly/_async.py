@@ -677,7 +677,10 @@ def _cancel_scope(cancel_scope: object | None) -> None:
 
 
 def _should_suppress_async_error(job: _AsyncJob, error: BaseException) -> bool:
-    return job.cancel_requested or _is_cancellation_error(error)
+    # A coroutine closed before it finished, as garbage collection closes an abandoned
+    # task's, raises GeneratorExit in it: the job is gone, which is neither its node's
+    # ERROR nor a fatal error of the graph.
+    return job.cancel_requested or isinstance(error, GeneratorExit) or _is_cancellation_error(error)
 
 
 type _AsyncBody = Callable[

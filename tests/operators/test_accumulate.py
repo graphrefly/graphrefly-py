@@ -1,5 +1,5 @@
 """scan and reduce: what their traces cannot show (O-scan, O-reduce,
-https://graphrefly.dev/operators/)."""
+https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)."""
 
 from __future__ import annotations
 

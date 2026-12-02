@@ -1,4 +1,4 @@
-"""latest_async: what the canonical traces cannot show (https://graphrefly.dev/operators/).
+"""latest_async: what the canonical traces cannot show (https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 The traces run it on jobs the test settles; these hold the build-time refusals, real asyncio
 runners whose results re-enter on the graph's owner thread, and a restore that needs a runner.
@@ -174,3 +174,33 @@ def test_restore_needs_a_runner() -> None:
     registry = {**op.OPERATOR_RECIPES, "f": lambda _config, _at: f}
     with pytest.raises(GraphReflyRestoreError, match="runner"):
         restore_graph(checkpoint, registry=registry)
+
+
+def test_async_recipes_restores_latest_async_on_its_runner() -> None:
+    """graphrefly-py:D31: the registry entry bound to a runner rebuilds latest_async."""
+
+    async def main() -> list[object]:
+        runner = asyncio_runner()
+        g = Graph()
+        s = g.state(1, name="s")
+
+        def f(value: int, _signal: Signal) -> int:
+            return value * 10
+
+        op.latest_async(g, s, f, runner=runner, recipe=Recipe("f"), name="x")
+        checkpoint = g.checkpoint()
+        registry = {**op.OPERATOR_RECIPES, **op.async_recipes(runner), "f": lambda c, at: f}
+        restored = restore_graph(checkpoint, registry=registry)
+        seen: list[Message[Any]] = []
+        x = restored.find("x")
+        assert x is not None
+        x.subscribe(seen.extend)
+        restored.find("s").set(2)  # type: ignore[union-attr]
+        for _ in range(5):
+            await asyncio.sleep(0)
+            restored.reentry_queue().drain()
+        return _data(seen)
+
+    assert 20 in asyncio.run(main())
+    with pytest.raises(Exception, match="AsyncRunner"):
+        op.async_recipes(object())  # type: ignore[arg-type]

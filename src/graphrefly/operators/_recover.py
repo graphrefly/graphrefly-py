@@ -1,5 +1,5 @@
 """catch_error, retry and repeat: the recover family (O-catchError, O-retry, O-repeat of the
-root's operator contracts, https://graphrefly.dev/operators/).
+root's operator contracts, https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 catch_error is one node that follows its source and, at the source's ERROR, the Node the
 handler returns, through a relay of its own at ``<name>/inner``; the switch is one

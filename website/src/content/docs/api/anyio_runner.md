@@ -9,7 +9,7 @@ description: "Return a convenience runner for a caller-owned AnyIO task group."
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_async.py:915`
+**Source:** `src/graphrefly/_async.py:918`
 
 ## Signature
 

@@ -12,7 +12,7 @@ from graphrefly._sentinel import SENTINEL
 from graphrefly.exceptions import GraphReflyValueError
 
 #: The root's contracts, which every operator's docstring links (graphrefly:D813).
-CONTRACTS: Final = "https://graphrefly.dev/operators/"
+CONTRACTS: Final = "https://github.com/graphrefly/graphrefly/blob/main/operators/README.md"
 
 #: Manual terminals and INVALIDATE: the operator's function sees its inputs' ends and
 #: retractions and decides what goes out.

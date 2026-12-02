@@ -1,5 +1,5 @@
 """map, filter and tap: the transform family (O-map, O-filter, O-tap of the root's operator
-contracts, https://graphrefly.dev/operators/)."""
+contracts, https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)."""
 
 from __future__ import annotations
 

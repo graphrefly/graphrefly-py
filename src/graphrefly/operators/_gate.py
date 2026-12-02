@@ -1,5 +1,5 @@
 """valve and pause: the gate family (O-valve, O-pause of the root's operator contracts,
-https://graphrefly.dev/operators/).
+https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 Each is one node over a source and a control, with manual terminals and INVALIDATE: the source's
 INVALIDATE retracts the output and the control's alone retracts nothing, and the source's

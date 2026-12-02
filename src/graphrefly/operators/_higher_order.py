@@ -1,6 +1,6 @@
 """switch_map, merge_map, concat_map and exhaust_map: the higher-order family (O-switchMap,
 O-mergeMap, O-concatMap, O-exhaustMap of the root's operator contracts,
-https://graphrefly.dev/operators/).
+https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 ``project(value)`` returns a Node, and only a Node (graphrefly:D829). The operator follows it
 through an inner node of its own, ``<name>/inner``, ``<name>/inner1``, ..., a relay over the

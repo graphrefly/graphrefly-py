@@ -1,5 +1,5 @@
 """merge, withLatestFrom, zip, concat and race: the combine family (O-merge, O-withLatestFrom,
-O-zip, O-concat, O-race of the root's operator contracts, https://graphrefly.dev/operators/).
+O-zip, O-concat, O-race of the root's operator contracts, https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 None takes a callback, so each node always carries a recipe of its own and can be restored.
 

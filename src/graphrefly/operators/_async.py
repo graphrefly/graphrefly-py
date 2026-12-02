@@ -1,5 +1,5 @@
 """latest_async: the async family (O-latestAsync of the root's operator contracts,
-https://graphrefly.dev/operators/).
+https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 ``f(value, signal)`` is called in the run, for the last value of a wave, so that a throw of f is
 the run's (R-failure). What it returns is the job: an awaitable the runner awaits, or a plain
@@ -240,7 +240,7 @@ def latest_async(
 ) -> Node[Any]:
     """Call ``f(value, signal)`` for the latest DATA of ``src`` and send the job's one result
     as a later wave; a newer input aborts the job before it (O-latestAsync,
-    https://graphrefly.dev/operators/).
+    https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
     ``f`` returns an awaitable, which ``runner`` awaits, or a plain value, which is the result
     itself. After the source's COMPLETE the operator waits for its job and then completes; the
@@ -261,19 +261,27 @@ def latest_async(
     )
 
 
-def _recipe_with(runner: AsyncRunner) -> Callable[[Any, RecipeContext], Any]:
-    """The ``operators.latestAsync`` registry entry bound to the runner a restored graph's jobs
-    run on: a recipe is JSON and cannot hold one."""
+def async_recipes(runner: AsyncRunner) -> dict[str, Callable[[Any, RecipeContext], Any]]:
+    """The registry entry that restores ``latest_async`` with its jobs on ``runner``, which
+    a recipe, being JSON, cannot hold (graphrefly-py:D31): ``restore_graph(cp,
+    registry={**op.OPERATOR_RECIPES, **op.async_recipes(runner)})``."""
+
+    if not callable(getattr(runner, "spawn", None)):
+        msg = "async_recipes: the runner is a graphrefly.AsyncRunner"
+        raise GraphReflyValueError(msg)
 
     def make(config: Any, at: RecipeContext) -> Any:
         saved = config.get("f") if isinstance(config, dict) else None
         return _latest_async(at.graph, callback_of(at, saved), runner)
 
-    return make
+    return {"operators.latestAsync": make}
 
 
 def _needs_a_runner(_config: Any, _at: RecipeContext) -> Any:
-    msg = "a restored latest_async needs the runner its jobs run on, which a recipe cannot hold"
+    msg = (
+        "a restored latest_async needs the runner its jobs run on: put"
+        " op.async_recipes(runner) in the registry"
+    )
     raise GraphReflyValueError(msg)
 
 
@@ -281,4 +289,4 @@ RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
     "operators.latestAsync": _needs_a_runner,
 }
 
-__all__ = ["latest_async"]
+__all__ = ["async_recipes", "latest_async"]

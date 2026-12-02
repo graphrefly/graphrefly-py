@@ -22,7 +22,7 @@ from typing import Any
 
 from graphrefly import Graph, Recipe, RecipeContext, State
 from graphrefly import operators as op
-from graphrefly.operators._async import _recipe_with
+from graphrefly.operators import async_recipes
 
 JOB_REF = "trace.job"
 JOB_OPTIONS = ("into", "aborts", "throwsOn")
@@ -169,4 +169,4 @@ def _job_factory(config: dict[str, Any], at: RecipeContext) -> Any:
 
 BUILD = {"latestAsync": _build}
 STEPS = {"resolve": _settle, "reject": _settle}
-RESTORE = {"operators.latestAsync": _recipe_with(RUNNER), JOB_REF: _job_factory}
+RESTORE = {**async_recipes(RUNNER), JOB_REF: _job_factory}

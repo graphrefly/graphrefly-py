@@ -1,5 +1,5 @@
 """sample, takeUntil, buffer and bufferCount: the notifier family (O-sample, O-takeUntil,
-O-buffer, O-bufferCount of the root's operator contracts, https://graphrefly.dev/operators/).
+O-buffer, O-bufferCount of the root's operator contracts, https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 None takes a callback, so each node always carries a recipe of its own and can be restored.
 

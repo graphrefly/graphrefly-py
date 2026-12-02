@@ -9,7 +9,7 @@ description: "Create a source from a fresh awaitable produced on each activation
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_async.py:730`
+**Source:** `src/graphrefly/_async.py:733`
 
 ## Signature
 

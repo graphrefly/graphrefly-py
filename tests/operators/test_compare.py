@@ -1,5 +1,5 @@
 """distinctUntilChanged and pairwise: what their traces cannot show (O-distinctUntilChanged,
-O-pairwise, https://graphrefly.dev/operators/)."""
+O-pairwise, https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)."""
 
 from __future__ import annotations
 

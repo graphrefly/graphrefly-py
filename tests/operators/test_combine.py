@@ -1,4 +1,4 @@
-"""The combine family: what its traces cannot show (https://graphrefly.dev/operators/)."""
+"""The combine family: what its traces cannot show (https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)."""
 
 from __future__ import annotations
 

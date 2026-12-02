@@ -1,4 +1,4 @@
-"""The time operators: what the canonical traces cannot show (https://graphrefly.dev/operators/).
+"""The time operators: what the canonical traces cannot show (https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 The traces run their behavior on a ManualClock; these hold the build-time refusals, the
 default names and recipes, and a restore that needs a clock.

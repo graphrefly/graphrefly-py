@@ -1,5 +1,5 @@
 """scan and reduce: the accumulate family (O-scan, O-reduce of the root's operator contracts,
-https://graphrefly.dev/operators/).
+https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 The accumulator is private state, ``{"acc": ...}``, so the auto INVALIDATE policy does what
 both contracts say: the output is retracted, the accumulator is kept and the reducer is not

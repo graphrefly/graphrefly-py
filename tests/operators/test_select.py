@@ -1,5 +1,5 @@
 """take, skip, takeWhile, first and last: what their traces cannot show (O-take, O-skip,
-O-takeWhile, O-first, O-last, https://graphrefly.dev/operators/)."""
+O-takeWhile, O-first, O-last, https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)."""
 
 from __future__ import annotations
 

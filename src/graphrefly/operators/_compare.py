@@ -1,5 +1,5 @@
 """distinctUntilChanged and pairwise: the compare family (O-distinctUntilChanged, O-pairwise of
-the root's operator contracts, https://graphrefly.dev/operators/).
+the root's operator contracts, https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 Each keeps one value in private state, as a list of zero or one: the last DATA sent, or the
 previous DATA read. It lasts for one activation and a checkpoint saves it.

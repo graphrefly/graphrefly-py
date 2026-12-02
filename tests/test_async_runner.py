@@ -3,6 +3,7 @@ import sys
 from collections.abc import Awaitable, Callable
 from threading import Event, Thread, get_ident
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -910,3 +911,42 @@ def test_activated_sugar_keeps_no_private_state_so_checkpoint_succeeds() -> None
     for stop in stops:
         stop()
     graph.close()
+
+
+class _HeldRunner:
+    """Starts each job's coroutine and keeps it, so a test can close it unfinished."""
+
+    def __init__(self) -> None:
+        self.coroutines: list[Any] = []
+
+    def spawn(self, job: Any) -> object:
+        coroutine = job()
+        coroutine.send(None)
+        self.coroutines.append(coroutine)
+        return object()
+
+
+class _Pending:
+    def __await__(self) -> Any:
+        while True:
+            yield
+
+
+@pytest.mark.parametrize("kind", ["from_awaitable", "async_node"])
+def test_a_job_whose_coroutine_is_closed_unfinished_leaves_the_graph_open(kind: str) -> None:
+    """GeneratorExit, as garbage collection raises in an abandoned task, is not fatal."""
+
+    async def pending(*_args: object) -> object:
+        return await _Pending()
+
+    runner = _HeldRunner()
+    graph = Graph()
+    if kind == "from_awaitable":
+        node = from_awaitable(graph, runner, pending, name="n")
+    else:
+        source = graph.state(1, name="s")
+        node = async_node(graph, [source], runner, pending, name="n")
+    seen: list[Any] = []
+    node.subscribe(seen.append)
+    runner.coroutines[0].close()
+    assert not graph.closed and node.status.output == "open"

@@ -421,5 +421,166 @@ export const apiSidebar = [
         "link": "/api/version"
       }
     ]
+  },
+  {
+    "label": "Operators",
+    "items": [
+      {
+        "label": "operators.OPERATOR_RECIPES",
+        "link": "/api/operators-operator_recipes"
+      },
+      {
+        "label": "operators.async_recipes",
+        "link": "/api/operators-async_recipes"
+      },
+      {
+        "label": "operators.audit_time",
+        "link": "/api/operators-audit_time"
+      },
+      {
+        "label": "operators.buffer",
+        "link": "/api/operators-buffer"
+      },
+      {
+        "label": "operators.buffer_count",
+        "link": "/api/operators-buffer_count"
+      },
+      {
+        "label": "operators.buffer_time",
+        "link": "/api/operators-buffer_time"
+      },
+      {
+        "label": "operators.catch_error",
+        "link": "/api/operators-catch_error"
+      },
+      {
+        "label": "operators.concat",
+        "link": "/api/operators-concat"
+      },
+      {
+        "label": "operators.concat_map",
+        "link": "/api/operators-concat_map"
+      },
+      {
+        "label": "operators.debounce",
+        "link": "/api/operators-debounce"
+      },
+      {
+        "label": "operators.delay",
+        "link": "/api/operators-delay"
+      },
+      {
+        "label": "operators.distinct_until_changed",
+        "link": "/api/operators-distinct_until_changed"
+      },
+      {
+        "label": "operators.exhaust_map",
+        "link": "/api/operators-exhaust_map"
+      },
+      {
+        "label": "operators.filter",
+        "link": "/api/operators-filter"
+      },
+      {
+        "label": "operators.first",
+        "link": "/api/operators-first"
+      },
+      {
+        "label": "operators.last",
+        "link": "/api/operators-last"
+      },
+      {
+        "label": "operators.latest_async",
+        "link": "/api/operators-latest_async"
+      },
+      {
+        "label": "operators.map",
+        "link": "/api/operators-map"
+      },
+      {
+        "label": "operators.merge",
+        "link": "/api/operators-merge"
+      },
+      {
+        "label": "operators.merge_map",
+        "link": "/api/operators-merge_map"
+      },
+      {
+        "label": "operators.pairwise",
+        "link": "/api/operators-pairwise"
+      },
+      {
+        "label": "operators.pause",
+        "link": "/api/operators-pause"
+      },
+      {
+        "label": "operators.race",
+        "link": "/api/operators-race"
+      },
+      {
+        "label": "operators.reduce",
+        "link": "/api/operators-reduce"
+      },
+      {
+        "label": "operators.repeat",
+        "link": "/api/operators-repeat"
+      },
+      {
+        "label": "operators.retry",
+        "link": "/api/operators-retry"
+      },
+      {
+        "label": "operators.sample",
+        "link": "/api/operators-sample"
+      },
+      {
+        "label": "operators.scan",
+        "link": "/api/operators-scan"
+      },
+      {
+        "label": "operators.skip",
+        "link": "/api/operators-skip"
+      },
+      {
+        "label": "operators.switch_map",
+        "link": "/api/operators-switch_map"
+      },
+      {
+        "label": "operators.take",
+        "link": "/api/operators-take"
+      },
+      {
+        "label": "operators.take_until",
+        "link": "/api/operators-take_until"
+      },
+      {
+        "label": "operators.take_while",
+        "link": "/api/operators-take_while"
+      },
+      {
+        "label": "operators.tap",
+        "link": "/api/operators-tap"
+      },
+      {
+        "label": "operators.throttle",
+        "link": "/api/operators-throttle"
+      },
+      {
+        "label": "operators.timeout",
+        "link": "/api/operators-timeout"
+      },
+      {
+        "label": "operators.valve",
+        "link": "/api/operators-valve"
+      },
+      {
+        "label": "operators.with_latest_from",
+        "link": "/api/operators-with_latest_from"
+      },
+      {
+        "label": "operators.zip",
+        "link": "/api/operators-zip"
+      }
+    ]
   }
 ];

@@ -1,5 +1,5 @@
 """take, skip, takeWhile, first and last: the select family (O-take, O-skip, O-takeWhile,
-O-first, O-last of the root's operator contracts, https://graphrefly.dev/operators/).
+O-first, O-last of the root's operator contracts, https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 take, takeWhile and first end themselves at a DATA: the COMPLETE goes in the array they were
 sending then, and nothing after that DATA is read, not even an ERROR that follows it in the

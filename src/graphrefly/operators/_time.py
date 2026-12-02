@@ -1,6 +1,6 @@
 """debounce, throttle, audit_time, delay, buffer_time and timeout: the time family (O-debounce,
 O-throttle, O-auditTime, O-delay, O-bufferTime, O-timeout of the root's operator contracts,
-https://graphrefly.dev/operators/).
+https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
 Each is one node over its source on the graph's clock (graphrefly-py:D26), and each is
 restorable from its recipe, ``operators.<contract name>`` with ``{"ms": ms}``. A timer's firing
@@ -380,7 +380,7 @@ def debounce(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> N
     """Send the latest DATA once ``ms`` milliseconds passed without another (O-debounce).
 
     The source's COMPLETE sends a pending value at once, with the terminal; its ERROR and its
-    INVALIDATE drop it. See https://graphrefly.dev/operators/.
+    INVALIDATE drop it. See https://github.com/graphrefly/graphrefly/blob/main/operators/README.md.
     """
 
     return _build("debounce", g, src, ms, name)
@@ -388,7 +388,7 @@ def debounce(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> N
 
 def throttle(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> Node[Any]:
     """Send a DATA and drop DATA for the next ``ms`` milliseconds; nothing is sent when the
-    interval ends (O-throttle, https://graphrefly.dev/operators/)."""
+    interval ends (O-throttle, https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)."""
 
     return _build("throttle", g, src, ms, name)
 
@@ -396,7 +396,7 @@ def throttle(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> N
 def audit_time(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> Node[Any]:
     """Open a window of ``ms`` milliseconds at a DATA and send the latest DATA when it ends;
     later DATA in the window do not move its end (O-auditTime,
-    https://graphrefly.dev/operators/)."""
+    https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)."""
 
     return _build("auditTime", g, src, ms, name)
 
@@ -404,7 +404,7 @@ def audit_time(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) ->
 def delay(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> Node[Any]:
     """Send the source's DATA arrays, INVALIDATE and COMPLETE ``ms`` milliseconds after each
     came, in source order; the source's ERROR ends it at once (O-delay,
-    https://graphrefly.dev/operators/)."""
+    https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)."""
 
     return _build("delay", g, src, ms, name)
 
@@ -412,7 +412,7 @@ def delay(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> Node
 def buffer_time(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> Node[Any]:
     """Collect the source's DATA in windows of ``ms`` milliseconds that follow one another from
     the activation, and send each nonempty window as one list (O-bufferTime,
-    https://graphrefly.dev/operators/)."""
+    https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)."""
 
     return _build("bufferTime", g, src, ms, name)
 
@@ -420,7 +420,7 @@ def buffer_time(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -
 def timeout(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> Node[Any]:
     """Send the source's arrays, and end with the ERROR ``"timeout"`` when no DATA came for
     ``ms`` milliseconds since the activation or the last DATA (O-timeout,
-    https://graphrefly.dev/operators/)."""
+    https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)."""
 
     return _build("timeout", g, src, ms, name)
 
