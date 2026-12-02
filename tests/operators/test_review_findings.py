@@ -109,3 +109,24 @@ def test_an_object_with_an_async_call_is_refused() -> None:
         op.map(g, a, Later())
     with pytest.raises(Exception, match="async"):
         g.derived([a], Later())
+
+
+@pytest.mark.parametrize("operator", ["filter", "take_while", "first", "last", "equal"])
+def test_a_predicate_or_equality_of_no_value_is_the_operators_error(operator: str) -> None:
+    """graphrefly-py:D34: SENTINEL, Python's no value, is no answer."""
+
+    from graphrefly import SENTINEL
+
+    g = Graph()
+    a = g.state(1, name="a")
+    nothing = lambda *_values: SENTINEL  # noqa: E731
+    if operator == "equal":
+        node = op.distinct_until_changed(g, a, nothing)
+    else:
+        node = getattr(op, operator)(g, a, nothing)
+    seen: list[Any] = []
+    node.subscribe(seen.extend)
+    a.set(2)
+    if operator == "last":
+        a.complete()
+    assert any(m[0] == "ERROR" for m in seen), seen

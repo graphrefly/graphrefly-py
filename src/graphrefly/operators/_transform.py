@@ -13,6 +13,7 @@ from graphrefly.operators._common import (
     callback_recipe,
     check_callable,
     data,
+    holds,
     place,
 )
 
@@ -29,7 +30,7 @@ def _map_run(f: Callable[[Any], Any]) -> Callable[[Ctx], None]:
 def _filter_run(p: Callable[[Any], Any]) -> Callable[[Ctx], None]:
     def run(ctx: Ctx) -> None:
         for wave in ctx.deps[0].waves:
-            kept = [value for value in wave if p(value)]
+            kept = [value for value in wave if holds(p(value))]
             if kept:
                 ctx.down(data(kept))
 

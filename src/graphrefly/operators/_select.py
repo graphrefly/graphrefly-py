@@ -26,6 +26,7 @@ from graphrefly.operators._common import (
     check_callable,
     check_count,
     data,
+    holds,
     place,
 )
 
@@ -102,7 +103,7 @@ def _skip_run(n: int) -> Callable[[Ctx], None]:
 
 def _take_while_run(p: Predicate) -> Callable[[Ctx], None]:
     def visit(_ctx: Ctx, value: object, out: list[Any]) -> bool:
-        if not p(value):
+        if not holds(p(value)):
             return True
         out.append((_k.DATA, value))
         return False
@@ -112,7 +113,7 @@ def _take_while_run(p: Predicate) -> Callable[[Ctx], None]:
 
 def _first_run(p: Predicate) -> Callable[[Ctx], None]:
     def visit(_ctx: Ctx, value: object, out: list[Any]) -> bool:
-        if not p(value):
+        if not holds(p(value)):
             return False
         out.append((_k.DATA, value))
         return True
@@ -127,7 +128,7 @@ def _last_run(p: Predicate) -> Callable[[Ctx], None]:
         candidate: list[Any] = list(state["candidate"]) if isinstance(state, dict) else []
         for wave in source.waves:
             for value in wave:
-                if p(value):
+                if holds(p(value)):
                     candidate = [value]
         ctx.state = {"candidate": candidate}
         end = source.terminal

@@ -94,6 +94,16 @@ def a_value(result: object) -> object:
     return result
 
 
+def holds(result: object) -> bool:
+    """Whether a predicate's or an equality's result holds: Python truthiness, but a result of
+    no value (``SENTINEL``) is the operator's ERROR (graphrefly-py:D34)."""
+
+    if result is SENTINEL:
+        msg = "the callback's result is not a value"
+        raise GraphReflyValueError(msg)
+    return bool(result)
+
+
 def data(values: Iterable[object]) -> list[Any]:
     """One array of DATA messages."""
 
@@ -126,5 +136,6 @@ __all__ = [
     "check_count",
     "check_distinct",
     "data",
+    "holds",
     "place",
 ]

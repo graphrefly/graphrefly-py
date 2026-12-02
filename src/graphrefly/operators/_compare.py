@@ -21,6 +21,7 @@ from graphrefly.operators._common import (
     callback_recipe,
     check_callable,
     data,
+    holds,
     place,
 )
 
@@ -42,7 +43,7 @@ def _distinct_run(equal: Equal) -> Callable[[Ctx], None]:
         for wave in source.waves:
             kept = []
             for value in wave:
-                if last and equal(last[0], value):
+                if last and holds(equal(last[0], value)):
                     continue
                 kept.append(value)
                 last = [value]
