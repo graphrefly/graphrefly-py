@@ -64,7 +64,8 @@ def test_a_trace_survives_a_restore() -> None:
     assert ot.result_of(trace)["result"] == "pass"
 
 
-def test_an_operator_not_shipped_is_not_run() -> None:
+def test_an_operator_not_shipped_is_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ot, "SHIPPED", {"derived"})
     trace = _derived_trace()
     trace["nodes"][2] = {"id": "c", "op": "map", "deps": ["a"], "args": {"f": "double"}}
     assert ot.result_of(trace)["result"] == "not run"
@@ -142,20 +143,3 @@ def test_the_helpers_send_each_element_as_one_array() -> None:
         ],
     }
     assert ot.result_of(trace) == {"id": "T-3", "result": "pass"}
-
-
-def test_the_clock_fires_each_timer_due_within_an_advance() -> None:
-    clock = ot.Clock()
-    fired: list[int] = []
-
-    def tick() -> None:
-        fired.append(clock.now)
-        if clock.now < 30:
-            clock.call_at(clock.now + 10, tick)
-
-    clock.call_at(10, tick)
-    clock.advance(25)
-    assert fired == [10, 20]
-    clock.advance(100)
-    assert fired == [10, 20, 30]
-    assert clock.now == 125

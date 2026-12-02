@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import subprocess
 import sys
@@ -22,7 +23,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from graphrefly import SENTINEL, Graph, Node, Recipe, RecipeContext, State, restore_graph
+from graphrefly import (
+    MODULE_RECIPES,
+    SENTINEL,
+    Graph,
+    ManualClock,
+    Node,
+    Recipe,
+    RecipeContext,
+    State,
+    restore_graph,
+)
+from graphrefly.operators import OPERATOR_RECIPES
 
 # ---- what each node takes (the README's table) ----------------------------------------------
 
@@ -311,52 +323,135 @@ def _plain(name: str) -> Callable[..., Any]:
     raise Refused(f"unknown callback {name}")
 
 
-def _given(op: str, values: tuple[Any, ...]) -> Any:
-    """The value a call is 'given': the incoming one, or for derived its last dependency's."""
+PLAIN_KEYS = ("f", "p", "equal")
+CALLBACK_OPTIONS = {
+    "into",
+    "invalidates",
+    "returns",
+    "throwsOn",
+    "nothingOn",
+    "returnsOn",
+    "to",
+    "aborts",
+}
 
-    return values[-1]
+
+def _set_state(graph: Graph, name: str, value: object) -> None:
+    target = graph.find(name)
+    assert isinstance(target, State), name
+    target.set(value)  # trace values are JSON, never callable
 
 
-def plain_callback(
-    op: str, args: dict[str, Any], graph_of: Callable[[], Graph]
+def make_callback(
+    kind: str, name: str, options: dict[str, Any], graph: Graph
 ) -> Callable[..., Any]:
-    """A plain callback with the options the trace gives it beside its name."""
+    """A named callback with the options a trace gives it beside its name (operators/README.md,
+    "Named callbacks"); ``graph`` is the graph it writes to."""
 
-    fn = _plain(next(args[key] for key in ("f", "p", "equal") if key in args))
-    if "nothingOn" in args and op == "derived":
-        # The trace gives the operator what Python's derived does not take: a fail.
-        raise AssertionError("Python's derived cannot return no value (nothingOn)")
+    if kind == "plain":
+        fn = _plain(name)
 
-    def call(*values: Any) -> Any:
-        given = _given(op, values)
-        if "throwsOn" in args and json_equal(given, args["throwsOn"]):
-            raise TraceError(f"throwsOn {args['throwsOn']}")
-        graph = graph_of()
-        if "into" in args:
-            target = graph.find(args["into"])
-            assert isinstance(target, State)
-            target.set(given)
-        if "invalidates" in args:
-            target = graph.find(args["invalidates"])
-            assert isinstance(target, State)
-            target.invalidate()
-        result = fn(*values)
-        if "returns" in args:
-            result = args["returns"]
-        return result
+        def plain(*values: Any) -> Any:
+            given = values[-1]  # the incoming value, or a derived's last dependency's
+            if "throwsOn" in options and json_equal(given, options["throwsOn"]):
+                raise TraceError(f"throwsOn {options['throwsOn']}")
+            if "into" in options:
+                _set_state(graph, options["into"], given)
+            if "invalidates" in options:
+                target = graph.find(options["invalidates"])
+                assert isinstance(target, State)
+                target.invalidate()
+            if "nothingOn" in options and json_equal(given, options["nothingOn"]):
+                return SENTINEL  # Python's "no value"
+            result = fn(*values)
+            return options.get("returns", result)
 
-    return call
+        return plain
+    if kind in ("project", "handler"):
+
+        def follow(given: Any) -> Any:
+            throws = "throwsOn" in options and json_equal(given, options["throwsOn"])
+            if throws and kind == "handler":
+                if "into" in options:
+                    _set_state(graph, options["into"], given)  # recorded first, then thrown
+                raise TraceError(f"throwsOn {options['throwsOn']}")
+            if throws:
+                raise TraceError(f"throwsOn {options['throwsOn']}")
+            if "into" in options:
+                _set_state(graph, options["into"], given)
+            if "returnsOn" in options and json_equal(given, options["returnsOn"][0]):
+                return options["returnsOn"][1]
+            target = options["to"] if kind == "handler" else given
+            found = graph.find(target) if isinstance(target, str) else None
+            if found is None:
+                raise TraceError(f"follow: no node {target!r}")
+            return found
+
+        return follow
+    raise Refused(f"unknown callback kind {kind}")
+
+
+@dataclass
+class Kit:
+    """What an adapter is given to build one operator node of a trace."""
+
+    graph: Graph
+    args: dict[str, Any]
+    run: Run
+
+    def callback(self, key: str, kind: str = "plain") -> tuple[Callable[..., Any], Recipe]:
+        """The callback under ``key`` with its options, and the recipe that builds it again."""
+
+        options = {k: v for k, v in self.args.items() if k in CALLBACK_OPTIONS}
+        config = {"kind": kind, "name": self.args[key], "options": options}
+        callback = make_callback(kind, self.args[key], options, self.graph)
+        return callback, Recipe(CALLBACK_REF, config)
+
+    def has(self, key: str) -> bool:
+        return key in self.args
+
+
+type Build = Callable[[Graph, list[Node[Any]], dict[str, Any], Kit, str], Node[Any]]
+
+
+def _load_adapters() -> tuple[dict[str, Build], dict[str, Any], dict[str, Any]]:
+    """Each file in scripts/trace_ops maps its family's contract operators to the package's:
+    BUILD (op -> build), and optionally STEPS (step kind -> handler) and RESTORE (registry
+    entries)."""
+
+    builds: dict[str, Build] = {}
+    steps: dict[str, Any] = {}
+    restore: dict[str, Any] = {}
+    folder = Path(__file__).resolve().parent / "trace_ops"
+    for path in sorted(folder.glob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        spec = importlib.util.spec_from_file_location(f"trace_ops.{path.stem}", path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        builds.update(getattr(module, "BUILD", {}))
+        steps.update(getattr(module, "STEPS", {}))
+        restore.update(getattr(module, "RESTORE", {}))
+    return builds, steps, restore
+
+
+BUILDS, STEP_HANDLERS, ADAPTER_RECIPES = _load_adapters()
+SHIPPED.update(BUILDS)
 
 
 # ---- building a trace's graph ------------------------------------------------------------------
 
 
 RECIPE_REF = "trace"
+CALLBACK_REF = "trace.callback"
 
 
-def build_node(graph: Graph, node: dict[str, Any], graph_of: Callable[[], Graph]) -> None:
-    """Build one node of the trace on ``graph`` under its id, with a recipe for restore."""
+def build_node(run: Run, node: dict[str, Any]) -> None:
+    """Build one node of the trace on the run's graph under its id."""
 
+    graph = run.graph
     node_id = node["id"]
     if "state" in node:
         if node["state"]:
@@ -366,11 +461,18 @@ def build_node(graph: Graph, node: dict[str, Any], graph_of: Callable[[], Graph]
         return
     op, args = node["op"], node.get("args", {})
     deps = [_find(graph, dep) for dep in node.get("deps", [])]
-    recipe = Recipe(RECIPE_REF, {"op": op, "args": args})
+    kit = Kit(graph, args, run)
     if op == "derived":
-        graph.derived(deps, plain_callback(op, args, graph_of), node_id, recipe=recipe)
+        f, recipe = kit.callback("f")
+        graph.derived(deps, f, node_id, recipe=recipe)
     elif op in HELPERS:
-        graph.node(deps, helper(op, args), node_id, recipe=recipe)
+        graph.node(
+            deps, helper(op, args), node_id, recipe=Recipe(RECIPE_REF, {"op": op, "args": args})
+        )
+    elif op in BUILDS:
+        built = BUILDS[op](graph, deps, args, kit, node_id)
+        if built.name != node_id:
+            raise AssertionError(f"the adapter of {op} placed {built.name}, not {node_id}")
     else:  # pragma: no cover - only shipped operators are built
         raise NotRun("not shipped", op)
 
@@ -415,56 +517,38 @@ def _find(graph: Graph, node_id: str) -> Node[Any]:
     return found
 
 
-def registry(graph_of: Callable[[], Graph]) -> dict[str, Any]:
-    """The restore registry: every callback and helper built again from its name and options."""
+def registry() -> dict[str, Any]:
+    """The restore registry: every operator, module, callback and helper built again from its
+    name and its options."""
 
-    def factory(config: dict[str, Any], _ctx: RecipeContext) -> Any:
-        op, args = config["op"], config["args"]
-        if op == "derived":
-            return plain_callback(op, args, graph_of)
-        if op in HELPERS:
-            return helper(op, args)
-        raise NotRun("not shipped", op)
+    def helper_factory(config: dict[str, Any], _at: RecipeContext) -> Any:
+        return helper(config["op"], config["args"])
 
-    return {RECIPE_REF: factory}
+    def callback_factory(config: dict[str, Any], at: RecipeContext) -> Any:
+        return make_callback(config["kind"], config["name"], config["options"], at.graph)
+
+    return {
+        **OPERATOR_RECIPES,
+        **MODULE_RECIPES,
+        **ADAPTER_RECIPES,
+        RECIPE_REF: helper_factory,
+        CALLBACK_REF: callback_factory,
+    }
 
 
 # ---- running a trace -----------------------------------------------------------------------------
 
 
 @dataclass
-class Clock:
-    """The runner's clock: no time passes but by an advance step."""
-
-    now: int = 0
-    timers: list[tuple[int, int, Callable[[], None]]] = field(default_factory=list)
-    _seq: int = 0
-
-    def call_at(self, due: int, fn: Callable[[], None]) -> None:
-        self._seq += 1
-        self.timers.append((due, self._seq, fn))
-
-    def advance(self, ms: int) -> None:
-        end = self.now + ms
-        while True:
-            due = [t for t in self.timers if t[0] <= end]
-            if not due:
-                break
-            timer = min(due)
-            self.timers.remove(timer)
-            self.now = timer[0]
-            timer[2]()
-        self.now = end
-
-
-@dataclass
 class Run:
     trace: dict[str, Any]
     graph: Graph
+    clock: ManualClock
     epoch: int = 0
     log: list[tuple[str, str, list[Any]]] = field(default_factory=list)
     subscriptions: dict[tuple[str, str], Any] = field(default_factory=dict)
-    clock: Clock = field(default_factory=Clock)
+    #: What adapters keep across steps, such as jobs the test owns.
+    extra: dict[str, Any] = field(default_factory=dict)
 
     def sink(self, sink: str, node: str) -> Callable[[tuple[Any, ...]], None]:
         epoch = self.epoch
@@ -487,19 +571,14 @@ def run_trace(trace: dict[str, Any]) -> None:
     missing = operators_of(trace) - SHIPPED
     if missing:
         raise NotRun("not shipped", ", ".join(sorted(missing)))
-    holder: dict[str, Graph] = {}
-
-    def graph_of() -> Graph:
-        return holder["graph"]
-
-    holder["graph"] = Graph()
-    run = Run(trace, holder["graph"])
+    clock = ManualClock()
+    run = Run(trace, Graph(clock=clock), clock)
     for node in trace["nodes"]:
-        build_node(run.graph, node, graph_of)
+        build_node(run, node)
     for index, (step, expected) in enumerate(zip(trace["steps"], trace["expect"], strict=True)):
         run.log = []
         try:
-            _apply(run, step, holder, graph_of)
+            _apply(run, step)
         except (Refused, NotRun):
             raise
         except Exception as error:  # a request refused to the caller is a fail
@@ -510,10 +589,12 @@ def run_trace(trace: dict[str, Any]) -> None:
     # still running after its last step.
 
 
-def _apply(run: Run, step: list[Any], holder: dict[str, Graph], graph_of: Any) -> None:
+def _apply(run: Run, step: list[Any]) -> None:
     kind = step[0]
     graph = run.graph
-    if kind == "subscribe":
+    if kind in STEP_HANDLERS:
+        STEP_HANDLERS[kind](run, step)
+    elif kind == "subscribe":
         _, sink, node_id = step
         run.subscriptions[(sink, node_id)] = _find(graph, node_id).subscribe(
             run.sink(sink, node_id)
@@ -535,23 +616,40 @@ def _apply(run: Run, step: list[Any], holder: dict[str, Graph], graph_of: Any) -
 
         def body() -> None:
             for inner in step[1]:
-                _apply(run, inner, holder, graph_of)
+                _apply(run, inner)
 
         graph.batch(body)
     elif kind == "restore":
         checkpoint = graph.checkpoint()
-        restored = restore_graph(checkpoint, registry=registry(graph_of))
+        run.clock = ManualClock()  # the captured graph's timers are left behind
+        run.graph = restore_graph(checkpoint, registry=registry(), clock=run.clock)
         run.epoch += 1
         run.subscriptions = {}
-        run.graph = restored
-        holder["graph"] = restored
-        run.clock = Clock()  # the captured graph's timers are left behind
     elif kind == "advance":
         run.clock.advance(step[1])
     elif kind == "replace":
-        raise NotRun("step", "no shipped operator is replaced through the public API")
+        _replace(run, step[1], step[2])
     elif kind in ("resolve", "reject"):
         raise Refused(f"{kind}: no job of {step[1]} for {step[2]!r} was started")
+
+
+def _replace(run: Run, node_id: str, dep_ids: list[str]) -> None:
+    """A new instance of the same operator and args over ``dep_ids``, built from its recipe."""
+
+    graph = run.graph
+    node = _find(graph, node_id)
+    recipe = graph.definition(node).recipe
+    if recipe is None:
+        raise Refused(f"replace of {node_id}, which has no recipe")
+    table = registry()
+
+    def make(ref: str, config: object, name: str) -> tuple[Any, Any]:
+        made = table[ref](config, RecipeContext(graph, name, make))
+        return made if isinstance(made, tuple) else (made, None)
+
+    callback, setup = make(recipe.ref, recipe.config, node_id)
+    deps = [_find(graph, dep) for dep in dep_ids]
+    graph.replace(node, deps, callback, setup=setup, recipe=recipe)
 
 
 def _state(graph: Graph, node_id: str) -> State[Any]:

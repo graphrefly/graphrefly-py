@@ -1,0 +1,111 @@
+"""What the operator families share: callback and recipe checks, the inputs check and DATA
+arrays (graphrefly-py:D30; O-common@2 of graphrefly operators/contracts.jsonl)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import Any, Final
+
+from graphrefly import _kernel as _k
+from graphrefly._facade import Graph, Node, Recipe, RecipeContext
+from graphrefly._sentinel import SENTINEL
+from graphrefly.exceptions import GraphReflyValueError
+
+#: The root's contracts, which every operator's docstring links (graphrefly:D813).
+CONTRACTS: Final = "https://graphrefly.dev/operators/"
+
+#: Manual terminals and INVALIDATE: the operator's function sees its inputs' ends and
+#: retractions and decides what goes out.
+MANUAL: Final[Mapping[str, Any]] = {"complete": "manual", "error": "manual", "invalidate": "manual"}
+
+type Factory = Callable[[Any, RecipeContext], Any]
+
+
+def check_callable(where: str, callback: object) -> Callable[..., Any]:
+    """Refuse a callback that is not callable, when the operator is built."""
+
+    if not callable(callback):
+        msg = f"{where}: its callback is a function"
+        raise GraphReflyValueError(msg)
+    return callback
+
+
+def check_distinct(where: str, inputs: Sequence[Node[Any]]) -> None:
+    """An operator's inputs are distinct nodes: one given twice is refused (O-common@2)."""
+
+    seen: set[str] = set()
+    for node in inputs:
+        if node.name in seen:
+            msg = f"{where}: its inputs are distinct nodes; {node.name} is given twice"
+            raise GraphReflyValueError(msg)
+        seen.add(node.name)
+
+
+def check_count(where: str, n: object, *, at_least: int = 0) -> int:
+    """A count: an integer, not a bool, at least ``at_least``."""
+
+    if isinstance(n, bool) or not isinstance(n, int) or n < at_least:
+        msg = f"{where}: n must be an integer >= {at_least}"
+        raise GraphReflyValueError(msg)
+    return n
+
+
+def callback_recipe(ref: str, key: str, recipe: Recipe | None) -> Recipe | None:
+    """The operator's recipe when its callback comes with one: the callback's recipe goes in
+    the operator's configuration under ``key``."""
+
+    if recipe is None:
+        return None
+    if not isinstance(recipe, Recipe) or not isinstance(recipe.ref, str) or not recipe.ref:
+        msg = f"{ref}: a callback's recipe is a graphrefly.Recipe with a non-empty ref"
+        raise GraphReflyValueError(msg)
+    return Recipe(ref, {key: {"ref": recipe.ref, "config": recipe.config}})
+
+
+def callback_of(at: RecipeContext, saved: object) -> Callable[..., Any]:
+    """The callback a restored operator's configuration names, built from the registry."""
+
+    if not isinstance(saved, dict) or not isinstance(saved.get("ref"), str):
+        msg = f"{at.name}: its callback's recipe is missing"
+        raise GraphReflyValueError(msg)
+    callback, setup = at.make(saved["ref"], saved.get("config"), at.name)
+    if setup is not None:
+        msg = f"{at.name}: a callback's recipe gives a function alone, without a setup"
+        raise GraphReflyValueError(msg)
+    return callback
+
+
+def a_value(result: object) -> object:
+    """A callback's result that the operator sends as DATA must be a value (O-common@2)."""
+
+    if result is SENTINEL:
+        msg = "the callback's result is not a value"
+        raise GraphReflyValueError(msg)
+    return result
+
+
+def data(values: Iterable[object]) -> list[Any]:
+    """One array of DATA messages."""
+
+    return [(_k.DATA, value) for value in values]
+
+
+def place(graph: Graph, name: str | None, default: str) -> str:
+    """The operator node's name: the one given, or the module default (R-naming@1)."""
+
+    return graph._module_name(name, default)
+
+
+__all__ = [
+    "CONTRACTS",
+    "MANUAL",
+    "Factory",
+    "a_value",
+    "callback_of",
+    "callback_recipe",
+    "check_callable",
+    "check_count",
+    "check_distinct",
+    "data",
+    "place",
+]
