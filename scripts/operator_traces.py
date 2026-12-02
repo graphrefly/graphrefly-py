@@ -410,6 +410,17 @@ class Kit:
     def has(self, key: str) -> bool:
         return key in self.args
 
+    def build(self, op: str, deps: list[Node[Any]], args: dict[str, Any], name: str) -> Node[Any]:
+        """Build any shipped operator of the set at ``name``: the inner of a retry or a repeat."""
+
+        kit = Kit(self.graph, args, self.run)
+        if op == "derived":
+            f, recipe = kit.callback("f")
+            return self.graph.derived(deps, f, name, recipe=recipe)
+        if op not in BUILDS:
+            raise NotRun("not shipped", op)
+        return BUILDS[op](self.graph, deps, args, kit, name)
+
 
 type Build = Callable[[Graph, list[Node[Any]], dict[str, Any], Kit, str], Node[Any]]
 
