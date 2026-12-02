@@ -9,7 +9,7 @@ description: "A state node: the only place host input enters a graph."
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_facade.py:640`
+**Source:** `src/graphrefly/_facade.py:641`
 
 ## Description
 
@@ -35,7 +35,7 @@ same object, or an equal ``bool``, ``int``, ``float``, ``str`` or ``bytes``
 (NaN counts as itself, ``-0.0`` differs from ``0.0``). To store a function as
 the value, wrap it: ``set(lambda _: fn)`` (graphrefly-py:D11).
 
-Source: `src/graphrefly/_facade.py:643`
+Source: `src/graphrefly/_facade.py:644`
 
 ### `invalidate`
 
@@ -45,7 +45,7 @@ invalidate() -> None
 
 Remove the state's value and invalidate its dependents.
 
-Source: `src/graphrefly/_facade.py:674`
+Source: `src/graphrefly/_facade.py:675`
 
 ### `complete`
 
@@ -55,7 +55,7 @@ complete() -> None
 
 End the state with COMPLETE; later host input is refused.
 
-Source: `src/graphrefly/_facade.py:681`
+Source: `src/graphrefly/_facade.py:682`
 
 ### `error`
 
@@ -65,4 +65,4 @@ error(error: object) -> None
 
 End the state with ERROR carrying ``error``; later host input is refused.
 
-Source: `src/graphrefly/_facade.py:688`
+Source: `src/graphrefly/_facade.py:689`

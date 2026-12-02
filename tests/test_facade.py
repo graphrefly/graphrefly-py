@@ -59,6 +59,25 @@ def data(arrays: Arrays) -> list[object]:
 def test_package_surface_is_the_d4_api() -> None:
     # The whole surface, exactly: a removed name fails here without a separate list.
     expected = {
+        # the clock (graphrefly-py:D26) and the modules (graphrefly-py:D28)
+        "AsyncioClock",
+        "Clock",
+        "ManualClock",
+        "asyncio_clock",
+        "MODULE_RECIPES",
+        "Pausable",
+        "PauseControl",
+        "Pullable",
+        "Restartable",
+        "RetryPolicy",
+        "history",
+        "pausable",
+        "pausable_of",
+        "pause_control",
+        "pullable",
+        "pullable_of",
+        "restartable",
+        "restartable_of",
         # graph and nodes
         "Graph",
         "Node",
@@ -935,7 +954,16 @@ def test_a_node_that_cannot_be_restored_is_refused_as_not_restorable() -> None:
     with Graph() as g:
         a = g.state(1)
         g.node([a], lambda ctx: None, name="raw")
-        cp = g.checkpoint()  # capture keeps it, marked local-only
+        with pytest.raises(GraphReflyCheckpointError, match="^not restorable: raw: local-only"):
+            g.checkpoint()  # refused at capture (R-checkpoint@3)
+        g.replace(g.find("raw"), [a], lambda ctx: None, recipe=Recipe("r"))  # type: ignore[arg-type]
+        cp = g.checkpoint()
+        cp["nodes"][1] = {
+            "id": "raw",
+            "kind": "node",
+            "deps": cp["nodes"][1]["deps"],
+            "local": True,
+        }
         with pytest.raises(GraphReflyRestoreError) as refused:
             graphrefly.restore_graph(cp, registry={})
         assert str(refused.value) == (
@@ -974,12 +1002,11 @@ def test_local_only_nodes_still_refuse_non_json_at_capture(part: str) -> None:
         assert str(caught.value) == f"not restorable: local: {reason}"
 
 
-def test_local_only_json_node_can_be_captured_but_not_restored() -> None:
+def test_a_local_only_json_node_is_refused_at_capture() -> None:
     with Graph() as g:
         g.retain(g.node([], lambda ctx: ctx.emit({"ok": [1]}), name="local"))
-        cp = g.checkpoint()
-        with pytest.raises(GraphReflyRestoreError) as caught:
-            graphrefly.restore_graph(cp, registry={})
+        with pytest.raises(GraphReflyCheckpointError) as caught:
+            g.checkpoint()
         assert str(caught.value) == (
             "not restorable: local: local-only, built or replaced without a recipe"
         )
@@ -1330,7 +1357,9 @@ def test_nested_recipe_lookup_uses_the_same_node_refusal() -> None:
 
         with pytest.raises(GraphReflyRestoreError) as caught:
             graphrefly.restore_graph(g.checkpoint(), registry={"outer": outer})
-        assert str(caught.value) == "not restorable: n: missing recipe"
+        assert (
+            str(caught.value) == "not restorable: n: missing recipe missing"
+        )  # names the reference
 
 
 @pytest.mark.parametrize("made", [None, (lambda ctx: None, 7), (), (1, 2, 3)])
@@ -1432,7 +1461,6 @@ def test_restore_attributes_topology_refusals_to_the_known_node(
         ("s", ("saved", "ended"), ["ERROR", 23, 99]),
         ("s", ("saved", "ended"), ["ERROR", True]),
         ("s", ("saved", "ended"), ["COMPLETE", 99]),
-        ("s", ("saved", "deps"), 7),
         ("s", ("deps",), ["n"]),
         ("n", ("id",), "delete"),
         ("n", ("id",), 7),
@@ -1441,7 +1469,6 @@ def test_restore_attributes_topology_refusals_to_the_known_node(
         ("n", ("kind",), "derived"),
         ("n", ("deps",), "delete"),
         ("n", ("deps",), "s"),
-        ("n", ("deps",), ["s", "s"]),
         ("n", ("deps",), ["missing"]),
         ("n", ("deps",), ["n"]),
         ("n", ("recipe",), "delete"),
@@ -1477,8 +1504,7 @@ def test_restore_admits_all_records_before_graph_construction_or_factory_side_ef
         g.node([], lambda ctx: None, name="first", recipe=Recipe("r"))
         s = g.state(17, name="s")
         n = g.node([s], lambda ctx: ctx.emit(ctx.deps[0].value), name="n", recipe=Recipe("r"))
-        g.retain(n)
-        s.complete()
+        g.retain(n)  # open, so its record holds what it received (R-checkpoint@3)
         checkpoint = g.checkpoint()
     record = next(node for node in checkpoint["nodes"] if node["id"] == target)
     for key in path[:-1]:

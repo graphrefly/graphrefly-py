@@ -112,18 +112,34 @@ def _ended(message: Message | None) -> list[object] | None:
     return None if message is None else list(message)
 
 
-def _received(graph: Graph, deps: Sequence[str]) -> list[dict[str, object]]:
+def _received(graph: Graph, node_id: str, deps: Sequence[str]) -> list[dict[str, object]]:
     out: list[dict[str, object]] = []
-    for dep_id in deps:
+    for dep_id, replaced in zip(deps, graph.replaced(node_id), strict=True):
         held = graph.get(dep_id)
         entry: dict[str, object] = {"has": held.has, "values": list(held.values)}
         entry["ended"] = _ended(held.ended)
+        if replaced:
+            # Replaced while the node stayed active, and its function not told yet: the
+            # restored node's first run is told (R-checkpoint@3).
+            entry["replaced"] = True
         out.append(entry)
     return out
 
 
+def _reference(recipe_value: object) -> str | None:
+    """A recipe's reference, a non-empty string, or None where it has none."""
+
+    ref = recipe_value.get("ref") if isinstance(recipe_value, dict) else None
+    return ref if isinstance(ref, str) and ref else None
+
+
 def capture(graph: Graph) -> Checkpoint:
-    """Save ``graph`` at a wave boundary; refused inside a wave or a batch body."""
+    """Save ``graph`` at a wave boundary; refused inside a wave or a batch body.
+
+    Refused for the first node in creation order that cannot be saved, which it names;
+    where a node cannot be saved for more than one reason, the reason is what is not JSON
+    (R-checkpoint@3).
+    """
 
     if not graph.idle():
         raise CheckpointError("capture: a wave or batch is running; capture at a wave boundary")
@@ -131,55 +147,58 @@ def capture(graph: Graph) -> Checkpoint:
     for described in graph.describe():
         node_id = described.id
         held = graph.get(node_id)
-        _check(node_id, list(held.values), "its retained values are not JSON")
-        _check(node_id, _ended(held.ended), "its ERROR payload is not JSON")
-        state = graph.private_state(node_id)
-        if state is not None:
-            _check(node_id, state, "its private state is not JSON")
+        saved_core: dict[str, object] = {"values": list(held.values), "ended": _ended(held.ended)}
         if described.kind == "state":
-            saved = {"values": list(held.values), "ended": _ended(held.ended)}
+            _check_saved(node_id, saved_core)
             nodes.append(
                 _json(
-                    {"id": node_id, "kind": "state", "deps": [], "saved": saved}, f"node {node_id}"
+                    {"id": node_id, "kind": "state", "deps": [], "saved": saved_core},
+                    f"node {node_id}",
                 )
             )
             continue
         definition = graph.definition(node_id)
         declared = list(definition.deps)
-        if definition.recipe is None:
-            nodes.append({"id": node_id, "kind": "node", "deps": declared, "local": True})
-            continue
+        node_saved: dict[str, object] | None = None
+        if held.ended is not None:
+            # An ended node has no lifetime: only its values and terminal are saved.
+            node_saved = saved_core
+        elif isinstance(held.seed, dict):
+            # Restored and not activated since: what it holds is its seed, saved again.
+            node_saved = {**saved_core, **held.seed}
+        elif held.active:
+            current = list(described.deps)
+            node_saved = {**saved_core, "inputs": _received(graph, node_id, current)}
+            if current != declared:
+                node_saved["deps"] = current  # a ctx.rewire's dependencies come back with it
+        if node_saved is not None and held.ended is None:
+            state = graph.private_state(node_id)  # a seed's, or the current lifetime's
+            if state is not None:
+                node_saved["state"] = state
+        # What is not JSON is named first, then what has no recipe.
+        if node_saved is not None:
+            _check_saved(node_id, node_saved)
+        recipe_value = definition.recipe
+        if isinstance(recipe_value, dict) and "config" in recipe_value:
+            _check(node_id, recipe_value["config"], "its recipe config is not JSON")
+        if recipe_value is None:
+            raise _not_restorable(node_id, "local-only, built or replaced without a recipe")
+        if _reference(recipe_value) is None:
+            raise _not_restorable(node_id, "missing recipe")
+        _check(node_id, recipe_value, "its recipe config is not JSON")
         entry: dict[str, object] = {
             "id": node_id,
             "kind": "node",
             "deps": declared,
-            "recipe": definition.recipe,
+            "recipe": recipe_value,
             "policies": {
                 "complete": definition.complete,
                 "error": definition.error,
                 "invalidate": definition.invalidate,
                 "quiet": definition.quiet,
             },
+            "saved": node_saved,  # explicit null marks a cold node, not a truncated lifetime
         }
-        node_saved: dict[str, object] | None = None
-        if isinstance(held.seed, dict):
-            # Restored and not activated since: what it holds is its seed, saved again.
-            node_saved = {"values": list(held.values), "ended": _ended(held.ended), **held.seed}
-        elif held.active or held.ended is not None:
-            current = list(described.deps)
-            node_saved = {
-                "values": list(held.values),
-                "ended": _ended(held.ended),
-                "inputs": _received(graph, current),
-            }
-            if current != declared:
-                node_saved["deps"] = current  # a ctx.rewire's dependencies come back with it
-        _check(node_id, definition.recipe, "its recipe config is not JSON")
-        if node_saved is not None:
-            _check_saved(node_id, node_saved)
-            if state is not None:
-                node_saved["state"] = state
-        entry["saved"] = node_saved  # explicit null marks a cold node, not a truncated lifetime
         nodes.append(_json(entry, f"node {node_id}"))
     return {"format": FORMAT, "nodes": nodes}
 
@@ -188,13 +207,15 @@ def capture(graph: Graph) -> Checkpoint:
 
 
 class _Unchanged(Dep):
-    """A dependency that brings nothing new to a restored node's first run, or only its end."""
+    """A dependency that brings nothing new to a restored node's first run, or only its
+    end; told, where it was replaced before the capture and not told then."""
 
-    __slots__ = ("_end",)
+    __slots__ = ("_end", "_replaced")
 
-    def __init__(self, dep: Dep, end: Message | None) -> None:
+    def __init__(self, dep: Dep, end: Message | None, replaced: bool) -> None:
         super().__init__(dep.id, dep._input, dep._manual_invalidate, dep._ctx)
         self._end = end
+        self._replaced = replaced
 
     @property
     def waves(self) -> list[list[object]]:
@@ -210,6 +231,22 @@ class _Unchanged(Dep):
     def terminal(self) -> Message | None:
         self._ctx._check_deps()
         return self._end
+
+    @property
+    def replaced(self) -> bool:
+        self._ctx._check_deps()
+        return self._replaced
+
+
+class _Told(Dep):
+    """A changed dependency that was also replaced before the capture, and is told so."""
+
+    __slots__ = ()
+
+    @property
+    def replaced(self) -> bool:
+        self._ctx._check_deps()
+        return True
 
 
 def _same_value(dep: Dep, was: Mapping[str, Any]) -> bool:
@@ -237,10 +274,14 @@ def _restorable(real: NodeFn) -> NodeFn:
             value_changed = not _same_value(dep, was)
             terminal = dep.terminal
             end_changed = (None if terminal is None else list(terminal)) != was["ended"]
-            changed = changed or value_changed or end_changed
-            deps.append(
-                dep if value_changed else _Unchanged(dep, terminal if end_changed else None)
-            )
+            replaced = was.get("replaced") is True
+            changed = changed or value_changed or end_changed or replaced
+            if value_changed:
+                deps.append(
+                    _Told(dep.id, dep._input, dep._manual_invalidate, dep._ctx) if replaced else dep
+                )
+            else:
+                deps.append(_Unchanged(dep, terminal if end_changed else None, replaced))
         if not changed:
             return None  # the seed holds the value and the private state
         ctx._deps = deps
@@ -311,11 +352,8 @@ def _terminal_valid(value: object) -> bool:
 
 
 def _deps_valid(value: object) -> bool:
-    return (
-        isinstance(value, list)
-        and all(isinstance(dep, str) for dep in value)
-        and len(set(value)) == len(value)
-    )
+    # A dependency may be given more than once (R-request-order@7).
+    return isinstance(value, list) and all(isinstance(dep, str) for dep in value)
 
 
 def _complete_input(record: object) -> bool:
@@ -326,6 +364,8 @@ def _complete_input(record: object) -> bool:
         and bool(record["values"]) == record["has"]
         and "ended" in record
         and _terminal_valid(record["ended"])
+        and record.get("replaced", False) is not None
+        and type(record.get("replaced", False)) is bool
     )
 
 
@@ -338,6 +378,8 @@ def _admit(checkpoint: Checkpoint) -> _Admitted:
     if not isinstance(nodes, list):
         raise CheckpointError("restore: the checkpoint has no nodes")
     ids: set[str] = set()
+    # A state's or an ended node's record, of which only the values and terminal are read.
+    stripped: dict[str, dict[str, object]] = {}
     for node in nodes:
         if not isinstance(node, dict) or not isinstance(node.get("id"), str):
             raise CheckpointError("restore: every node needs a string id")
@@ -360,9 +402,9 @@ def _admit(checkpoint: Checkpoint) -> _Admitted:
                 raise _not_restorable(node_id, "a state cannot have dependencies")
         else:
             recipe_value = node.get("recipe")
-            if not isinstance(recipe_value, dict) or not isinstance(recipe_value.get("ref"), str):
+            if _reference(recipe_value) is None:
                 raise _not_restorable(node_id, "missing recipe")
-            if "config" not in recipe_value:
+            if not isinstance(recipe_value, dict) or "config" not in recipe_value:
                 raise _not_restorable(node_id, "missing recipe config")
             _check(node_id, recipe_value, "its recipe config is not JSON")
             policies = node.get("policies")
@@ -385,13 +427,17 @@ def _admit(checkpoint: Checkpoint) -> _Admitted:
             continue  # Explicitly cold; it has never received inputs or held private state.
         if not isinstance(saved, dict):
             raise _not_restorable(node_id, "invalid saved snapshot")
-        if node["kind"] == "state" and any(key in saved for key in ("deps", "inputs", "state")):
-            raise _not_restorable(node_id, "invalid state snapshot")
-        _check_saved(node_id, saved)
         if "values" not in saved or not isinstance(saved["values"], list):
             raise _not_restorable(node_id, "missing or invalid saved values")
         if "ended" not in saved or not _terminal_valid(saved["ended"]):
             raise _not_restorable(node_id, "missing or invalid saved terminal")
+        if node["kind"] == "state" or saved["ended"] is not None:
+            # A state, or an ended node, has no lifetime: of its record only the values and
+            # the terminal are read (R-checkpoint@3).
+            stripped[node_id] = {"values": saved["values"], "ended": saved["ended"]}
+            _check_saved(node_id, stripped[node_id])
+            continue
+        _check_saved(node_id, saved)
         if node["kind"] == "node":
             deps = saved["deps"] if "deps" in saved else node["deps"]
             if not _deps_valid(deps):
@@ -403,6 +449,10 @@ def _admit(checkpoint: Checkpoint) -> _Admitted:
                 or not all(_complete_input(record) for record in inputs)
             ):
                 raise _not_restorable(node_id, "missing received records")
+    nodes = [
+        {**node, "saved": stripped[node["id"]]} if node["id"] in stripped else node
+        for node in nodes
+    ]
     # Check declared and lifetime topology before constructors can mutate a graph.
     for node in nodes:
         saved = node["saved"]
@@ -412,7 +462,7 @@ def _admit(checkpoint: Checkpoint) -> _Admitted:
                     raise _not_restorable(
                         node["id"], f"depends on {dep}, which is not in the checkpoint"
                     )
-    detached = _json(checkpoint, "the checkpoint", "restore")
+    detached = _json({"format": FORMAT, "nodes": nodes}, "the checkpoint", "restore")
     ordered = _build_order(detached["nodes"])
     combined = [
         {
@@ -458,7 +508,7 @@ def _restore_admitted(
     def make(ref: str, config: object, node_id: str) -> Built:
         factory = registry.get(ref)
         if factory is None:
-            raise _not_restorable(node_id, "missing recipe")
+            raise _not_restorable(node_id, f"missing recipe {ref}")
         built = factory(config, RecipeContext(graph, node_id, make))
         return built if isinstance(built, Built) else Built(built)
 

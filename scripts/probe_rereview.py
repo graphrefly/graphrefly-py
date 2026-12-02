@@ -217,7 +217,13 @@ def checkpoint_reasons() -> dict[str, str]:
         except GraphReflyRestoreError as error:
             prefix = "not restorable: n: "
             assert str(error).startswith(prefix), str(error)
-            reasons[case] = str(error)[len(prefix) :]
+            reason = str(error)[len(prefix) :]
+            if case == "missingRecipe":
+                # The restore names the missing reference after the reason (R-checkpoint@3);
+                # the fixture's reason is the phrase, checkpointMissingRecipe the whole.
+                assert reason == "missing recipe r", reason
+                reason = "missing recipe"
+            reasons[case] = reason
         else:
             raise AssertionError(f"{case}: restore unexpectedly succeeded")
     return reasons

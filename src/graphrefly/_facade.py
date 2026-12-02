@@ -14,6 +14,7 @@ from weakref import ReferenceType, ref
 
 from graphrefly import _checkpoint
 from graphrefly import _kernel as _k
+from graphrefly._clock import Clock
 from graphrefly._kernel.graph import BOUNDARY_NAME_ERROR, NAME_ERROR
 from graphrefly._sentinel import SENTINEL
 from graphrefly.exceptions import (
@@ -703,11 +704,19 @@ class Graph:
         self,
         *,
         report: Callable[[HostReport], object] | None = None,
+        clock: Clock | None = None,
+        require_recipe: bool = False,
     ) -> None:
+        """``clock`` gives what waits its time (graphrefly-py:D26); with ``require_recipe``
+        every computed node and replace must carry a recipe (R-node@4, graphrefly-py:D27)."""
+
+        _reject_non_bool("require_recipe", require_recipe)
         self._owner_thread = get_ident()
         self._lifetime = _GraphLifetime(self._owner_thread)
         self._report_to = report
-        self._kernel = _k.Graph(report=self._on_report)
+        self._clock = clock
+        self._require_recipe = require_recipe
+        self._kernel = _k.Graph(report=self._on_report, require_recipe=require_recipe)
         self._nodes: dict[str, Node[Any]] = {}
         self._next_id = 0
         self._next_sink = 0
@@ -990,6 +999,7 @@ class Graph:
         ids = [self._node_id(dep) for dep in deps]
         _reject_async_callable(callback)
         _check_recipe(recipe)
+        self._check_required(f"replace: {node_id}", recipe)
         fn = _guard_fn(self._ctx_callback(callback), callback)
         kernel_setup = _guard_setup(self._ctx_setup(setup), setup)
         kernel_recipe = None if recipe is None else {"ref": recipe.ref, "config": recipe.config}
@@ -1188,6 +1198,7 @@ class Graph:
         sugar: str | None = None,
     ) -> Node[Any]:
         ids = [self._node_id(dep) for dep in deps]
+        self._check_required(name or "node", recipe)
         node_id = self._new_id(name)
         kernel_recipe = _kernel_recipe(recipe, sugar)
         guarded = _guard_fn(fn, callback)
@@ -1260,6 +1271,11 @@ class Graph:
             suffix += 1
             candidate = f"{default}{suffix}"
         return candidate
+
+    def _check_required(self, where: str, recipe: Recipe | None) -> None:
+        if self._require_recipe and recipe is None:
+            msg = f"{where}: this graph requires a recipe on every computed node"
+            raise GraphReflyValueError(msg)
 
     def _new_sink_id(self) -> str:
         self._next_sink += 1
@@ -1386,6 +1402,8 @@ def restore_graph(
     *,
     registry: Mapping[str, RecipeFactory],
     report: Callable[[HostReport], object] | None = None,
+    clock: Clock | None = None,
+    require_recipe: bool = False,
 ) -> Graph:
     """Build a new graph from ``checkpoint`` (R-checkpoint); no callback runs.
 
@@ -1394,8 +1412,10 @@ def restore_graph(
     a ``(callback, setup)`` pair; ``make`` builds another registered recipe. A node
     built with ``derived``, ``effect`` or ``producer`` and a recipe gets its value-level
     callback from the factory, with no setup, and the same sugar again. State
-    nodes need no recipe. A node built without a recipe is local-only, and restoring it
-    fails, as do a missing recipe and a checkpoint in another format.
+    nodes need no recipe. A checkpoint that holds a local-only node, names a recipe the
+    registry lacks or is in another format is refused, naming the node and, for a missing
+    recipe, its reference. A checkpoint does not hold the recipe requirement: pass
+    ``require_recipe`` to ask for it again, and ``clock`` for what waits.
     """
 
     if not isinstance(registry, Mapping):
@@ -1405,14 +1425,14 @@ def restore_graph(
         admitted = _checkpoint._admit(checkpoint)
     except _checkpoint.CheckpointError as error:
         raise GraphReflyRestoreError(str(error)) from error
-    graph = Graph(report=report)
+    graph = Graph(report=report, clock=clock, require_recipe=require_recipe)
 
     def build(
         ref: str, config: object, node_name: str
     ) -> tuple[NodeCallback, SetupCallback | None]:
         factory = registry.get(ref)
         if factory is None:
-            raise GraphReflyRestoreError(f"not restorable: {node_name}: missing recipe")
+            raise GraphReflyRestoreError(f"not restorable: {node_name}: missing recipe {ref}")
         made = factory(config, RecipeContext(graph, node_name, build))
         if isinstance(made, tuple) and len(made) != 2:
             msg = f"recipe {ref} must give a callback, or a (callback, setup) pair"

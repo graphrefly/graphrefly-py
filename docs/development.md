@@ -92,9 +92,19 @@ reference kernel on random graphs (needs `node`; reads the root checkout only).
   the node restorable; for the sugar, the registered factory gives the value-level
   callback and restore rebuilds the same sugar (graphrefly-py:D18). The sugar keeps
   nothing in a node's private state, so a graph that ran it can be checkpointed.
-  A node that cannot be restored is refused as `not restorable: <id>: <reason>`: a
-  local-only node (no recipe) when the checkpoint is restored, a node whose private
-  state or values are not JSON when it is captured.
+  A node that cannot be saved is refused at capture as `not restorable: <id>: <reason>`,
+  the first in creation order, a reason of what is not JSON before a missing recipe: a
+  local-only node (no recipe), a recipe without a reference, private state or values that
+  are not JSON. An ended node saves only its values and terminal. A restore names a missing
+  recipe's reference (R-checkpoint@3). `Graph(require_recipe=True)` refuses a computed node
+  or replace without a recipe when it is asked for (graphrefly-py:D27); a restore asks for
+  it again with the same keyword.
+- `Graph(clock=...)` gives what waits its time: a `Clock` with `schedule(delay_ms, callback)`,
+  `ManualClock` for tests or `asyncio_clock()` on the loop's thread. Only a restartable whose
+  retry waits, and the time operators, need one (graphrefly-py:D26).
+- The pause, history, demand and restart modules (`pausable`, `history`, `pullable`,
+  `restartable`, graphrefly-py:D28) place ordinary nodes with recipes; `MODULE_RECIPES` goes
+  in `restore_graph`'s registry and each `*_of` rebuilds a handle after a restore.
 - A callback `Exception` becomes the node's ERROR, its payload the exception's message,
   `str(error)` (R-failure@5, graphrefly-py:D23); an async job's failure does the same. A
   subscribe/observe callback `Exception` goes to `Graph(report=...)` as a

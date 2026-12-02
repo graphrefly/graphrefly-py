@@ -1545,6 +1545,13 @@ class Graph:
 
         return not self._busy and self._staging is None
 
+    def replaced(self, node_id: str) -> tuple[bool, ...]:
+        """For each current dependency, whether it was replaced while this node stayed
+        active and its function has not been told yet (R-checkpoint@3); reading changes
+        nothing."""
+
+        return tuple(record.replaced for record in self._node_of(node_id).inputs)
+
     def private_state(self, node_id: str) -> object:
         """The private state of the node's current lifetime, or ``None`` (R-checkpoint)."""
 

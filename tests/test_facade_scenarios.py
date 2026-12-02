@@ -27,7 +27,7 @@ from graphrefly import (
     Ctx,
     Graph,
     GraphEvent,
-    GraphReflyRestoreError,
+    GraphReflyCheckpointError,
     GraphReflyRuntimeError,
     GraphReflyValueError,
     HostReport,
@@ -900,8 +900,8 @@ def test_c38_restore_runs_no_callback_and_refreshes_once_on_a_changed_input() ->
     local = Graph()
     la = local.state(1, name="a")
     local.node([la], echo, name="local")
-    with pytest.raises(GraphReflyRestoreError, match="^not restorable: local: local-only"):
-        restore_graph(local.checkpoint(), registry=reg)
+    with pytest.raises(GraphReflyCheckpointError, match="^not restorable: local: local-only"):
+        local.checkpoint()  # refused at capture (R-checkpoint@3)
 
 
 # ---- C-40: an ended node can be subscribed and depended on -----------------------------------

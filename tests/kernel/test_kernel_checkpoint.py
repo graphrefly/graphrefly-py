@@ -317,8 +317,18 @@ def test_c38_a_missing_recipe_a_local_only_node_and_an_earlier_format_fail() -> 
     g.state("a", 1)
     build(g, reg, "s", ["a"], "sum")
     g.node("raw", ["a"], lambda ctx: ctx.down([(DATA, 0)]))
+    # R-checkpoint@3: capture is refused for a local-only node, and a checkpoint that
+    # holds one, as one written before D812, is refused at restore.
+    with pytest.raises(
+        CheckpointError,
+        match="^not restorable: raw: local-only, built or replaced without a recipe$",
+    ):
+        capture(g)
+    g.replace("raw", ["a"], lambda ctx: None, recipe=recipe("sum"))
     local = capture(g)
-    assert [n["id"] for n in local["nodes"] if n.get("local")] == ["raw"]
+    raw = entry(local, "raw")
+    raw.clear()
+    raw.update({"id": "raw", "kind": "node", "deps": ["a"], "local": True})
     with pytest.raises(
         CheckpointError,
         match="^not restorable: raw: local-only, built or replaced without a recipe$",
@@ -358,12 +368,10 @@ def test_c38_a_replace_without_a_recipe_makes_the_node_local_only() -> None:
     g.subscribe("s", "p")
     g.replace("p", ["a"], lambda ctx: ctx.down([(DATA, ctx.deps[0].value * 3)]))  # type: ignore[operator]
     assert g.definition("p").recipe is None
-    cp = round_trip(capture(g))
-    assert [n["id"] for n in cp["nodes"] if n.get("local")] == ["p"]
     with pytest.raises(
         CheckpointError, match="^not restorable: p: local-only, built or replaced without a recipe$"
     ):
-        restore(cp, reg)
+        capture(g)  # refused at capture since R-checkpoint@3
 
 
 def test_c38_a_replace_with_a_recipe_restores_as_that_recipe() -> None:
@@ -675,7 +683,7 @@ def test_a_checkpoint_shares_no_object_with_the_live_graph_either_way() -> None:
 @pytest.mark.parametrize(
     ("case", "reason"),
     [
-        ("missing", "missing recipe"),
+        ("missing", "missing recipe r"),
         ("values", "its retained values are not JSON"),
         ("inputs", "its received values are not JSON"),
         ("state", "its private state is not JSON"),

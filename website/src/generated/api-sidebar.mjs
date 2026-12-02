@@ -27,6 +27,10 @@ export const apiSidebar = [
         "link": "/api/resolved"
       },
       {
+        "label": "SENTINEL",
+        "link": "/api/sentinel-attribute"
+      },
+      {
         "label": "START",
         "link": "/api/start"
       },
@@ -51,12 +55,149 @@ export const apiSidebar = [
         "link": "/api/message"
       },
       {
-        "label": "SENTINEL",
-        "link": "/api/sentinel-attribute"
-      },
-      {
         "label": "Sentinel",
         "link": "/api/sentinel-class"
+      }
+    ]
+  },
+  {
+    "label": "Core Facade",
+    "items": [
+      {
+        "label": "MODULE_RECIPES",
+        "link": "/api/module_recipes"
+      },
+      {
+        "label": "AsyncioClock",
+        "link": "/api/asyncioclock"
+      },
+      {
+        "label": "Clock",
+        "link": "/api/clock"
+      },
+      {
+        "label": "Ctx",
+        "link": "/api/ctx"
+      },
+      {
+        "label": "Graph",
+        "link": "/api/graph"
+      },
+      {
+        "label": "GraphEvent",
+        "link": "/api/graphevent"
+      },
+      {
+        "label": "GraphReentryQueue",
+        "link": "/api/graphreentryqueue"
+      },
+      {
+        "label": "HostReport",
+        "link": "/api/hostreport"
+      },
+      {
+        "label": "ManualClock",
+        "link": "/api/manualclock"
+      },
+      {
+        "label": "Node",
+        "link": "/api/node"
+      },
+      {
+        "label": "NodeDefinition",
+        "link": "/api/nodedefinition"
+      },
+      {
+        "label": "NodeStatus",
+        "link": "/api/nodestatus"
+      },
+      {
+        "label": "Pausable",
+        "link": "/api/pausable-class"
+      },
+      {
+        "label": "PauseControl",
+        "link": "/api/pausecontrol"
+      },
+      {
+        "label": "Pullable",
+        "link": "/api/pullable-class"
+      },
+      {
+        "label": "Recipe",
+        "link": "/api/recipe"
+      },
+      {
+        "label": "RecipeContext",
+        "link": "/api/recipecontext"
+      },
+      {
+        "label": "RecipeFactory",
+        "link": "/api/recipefactory"
+      },
+      {
+        "label": "Restartable",
+        "link": "/api/restartable-class"
+      },
+      {
+        "label": "RetryPolicy",
+        "link": "/api/retrypolicy"
+      },
+      {
+        "label": "Signal",
+        "link": "/api/signal"
+      },
+      {
+        "label": "State",
+        "link": "/api/state"
+      },
+      {
+        "label": "Subscription",
+        "link": "/api/subscription"
+      },
+      {
+        "label": "asyncio_clock",
+        "link": "/api/asyncio_clock"
+      },
+      {
+        "label": "frame_sink",
+        "link": "/api/frame_sink"
+      },
+      {
+        "label": "frame_source",
+        "link": "/api/frame_source"
+      },
+      {
+        "label": "history",
+        "link": "/api/history"
+      },
+      {
+        "label": "pausable",
+        "link": "/api/pausable-function"
+      },
+      {
+        "label": "pausable_of",
+        "link": "/api/pausable_of"
+      },
+      {
+        "label": "pause_control",
+        "link": "/api/pause_control"
+      },
+      {
+        "label": "pullable",
+        "link": "/api/pullable-function"
+      },
+      {
+        "label": "pullable_of",
+        "link": "/api/pullable_of"
+      },
+      {
+        "label": "restartable",
+        "link": "/api/restartable-function"
+      },
+      {
+        "label": "restartable_of",
+        "link": "/api/restartable_of"
       }
     ]
   },
@@ -183,75 +324,6 @@ export const apiSidebar = [
     ]
   },
   {
-    "label": "Core Facade",
-    "items": [
-      {
-        "label": "Ctx",
-        "link": "/api/ctx"
-      },
-      {
-        "label": "Graph",
-        "link": "/api/graph"
-      },
-      {
-        "label": "GraphEvent",
-        "link": "/api/graphevent"
-      },
-      {
-        "label": "GraphReentryQueue",
-        "link": "/api/graphreentryqueue"
-      },
-      {
-        "label": "HostReport",
-        "link": "/api/hostreport"
-      },
-      {
-        "label": "Node",
-        "link": "/api/node"
-      },
-      {
-        "label": "NodeDefinition",
-        "link": "/api/nodedefinition"
-      },
-      {
-        "label": "NodeStatus",
-        "link": "/api/nodestatus"
-      },
-      {
-        "label": "Recipe",
-        "link": "/api/recipe"
-      },
-      {
-        "label": "RecipeContext",
-        "link": "/api/recipecontext"
-      },
-      {
-        "label": "RecipeFactory",
-        "link": "/api/recipefactory"
-      },
-      {
-        "label": "Signal",
-        "link": "/api/signal"
-      },
-      {
-        "label": "State",
-        "link": "/api/state"
-      },
-      {
-        "label": "Subscription",
-        "link": "/api/subscription"
-      },
-      {
-        "label": "frame_sink",
-        "link": "/api/frame_sink"
-      },
-      {
-        "label": "frame_source",
-        "link": "/api/frame_source"
-      }
-    ]
-  },
-  {
     "label": "Restore",
     "items": [
       {
@@ -288,16 +360,16 @@ export const apiSidebar = [
         "link": "/api/wirebridgeacktimeout"
       },
       {
-        "label": "WireBridgeIssue",
-        "link": "/api/wirebridgeissue"
-      },
-      {
         "label": "WireBridgeEvent",
         "link": "/api/wirebridgeevent"
       },
       {
         "label": "WireBridgeIndexedEvent",
         "link": "/api/wirebridgeindexedevent"
+      },
+      {
+        "label": "WireBridgeIssue",
+        "link": "/api/wirebridgeissue"
       },
       {
         "label": "WireBridgeStatus",

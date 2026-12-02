@@ -12,6 +12,7 @@ from graphrefly import (
     CallbackError,
     Ctx,
     Graph,
+    GraphReflyCheckpointError,
     GraphReflyRuntimeError,
     GraphReflyValueError,
     Message,
@@ -903,8 +904,9 @@ def test_activated_sugar_keeps_no_private_state_so_checkpoint_succeeds() -> None
     assert seen == [2, 3] and d.cache() == 3
     for node_id in ("d", "e", "p", "n", "s"):
         assert graph._kernel.private_state(node_id) is None, node_id
-    checkpoint = graph.checkpoint()
-    assert [node["id"] for node in checkpoint["nodes"]] == ["a", "d", "e", "p", "n", "s"]
+    # They carry no recipe, so capture is refused for the first, as local-only (R-checkpoint@3).
+    with pytest.raises(GraphReflyCheckpointError, match="^not restorable: d: local-only"):
+        graph.checkpoint()
     for stop in stops:
         stop()
     graph.close()

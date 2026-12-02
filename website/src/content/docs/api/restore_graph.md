@@ -9,12 +9,12 @@ description: "Build a new graph from ``checkpoint`` (R-checkpoint); no callback 
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_facade.py:1384`
+**Source:** `src/graphrefly/_facade.py:1400`
 
 ## Signature
 
 ```python
-restore_graph(checkpoint: GraphCheckpoint, *, registry: Mapping[str, RecipeFactory], report: Callable[[HostReport], object] | None = None)
+restore_graph(checkpoint: GraphCheckpoint, *, registry: Mapping[str, RecipeFactory], report: Callable[[HostReport], object] | None = None, clock: Clock | None = None, require_recipe: bool = False)
 ```
 
 ## Description
@@ -26,5 +26,7 @@ Build a new graph from ``checkpoint`` (R-checkpoint); no callback runs.
 a ``(callback, setup)`` pair; ``make`` builds another registered recipe. A node
 built with ``derived``, ``effect`` or ``producer`` and a recipe gets its value-level
 callback from the factory, with no setup, and the same sugar again. State
-nodes need no recipe. A node built without a recipe is local-only, and restoring it
-fails, as do a missing recipe and a checkpoint in another format.
+nodes need no recipe. A checkpoint that holds a local-only node, names a recipe the
+registry lacks or is in another format is refused, naming the node and, for a missing
+recipe, its reference. A checkpoint does not hold the recipe requirement: pass
+``require_recipe`` to ask for it again, and ``clock`` for what waits.

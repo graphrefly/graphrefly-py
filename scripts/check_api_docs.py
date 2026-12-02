@@ -11,6 +11,8 @@ MIN_WORDS = 4
 
 SOURCE_BY_IMPORT = {
     "graphrefly._async": PACKAGE / "_async.py",
+    "graphrefly._clock": PACKAGE / "_clock.py",
+    "graphrefly._modules": PACKAGE / "_modules.py",
     "graphrefly._facade": PACKAGE / "_facade.py",
     "graphrefly._http": PACKAGE / "_http.py",
     "graphrefly._sentinel": PACKAGE / "_sentinel.py",
@@ -23,6 +25,7 @@ SOURCE_BY_IMPORT = {
 }
 
 ALIAS_OR_CONSTANT_EXPORTS = {
+    "MODULE_RECIPES",
     "COMPLETE",
     "ControlMessage",
     "DATA",

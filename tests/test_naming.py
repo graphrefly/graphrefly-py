@@ -133,6 +133,15 @@ def _module_factory(graph: Graph, name: str) -> Any:
     async def values() -> Any:
         yield 1
 
+    if name in ("history", "pausable", "pullable", "restartable"):
+        source = graph.state(1, name="input")
+        if name == "history":
+            return lambda: api.history(graph, source, 2)
+        if name == "pausable":
+            return lambda: api.pausable(graph, source)
+        if name == "pullable":
+            return lambda: api.pullable(graph, source, lambda ctx, params: None)
+        return lambda: api.restartable(graph, [source], lambda ctx: None)
     if name == "wire_edge_group_out":
         source = graph.state(b"x", name="input")
         return lambda: api.wire_edge_group_out(graph, group="group", edges={"edge": source})
@@ -178,6 +187,10 @@ MODULE_SCOPES = {
     "from_async_iter": "fromAsyncIter",
     "from_http": "fromHttp",
     "from_sse": "fromSse",
+    "history": "history",
+    "pausable": "pausable",
+    "pullable": "pullable",
+    "restartable": "restartable",
 }
 
 
@@ -198,9 +211,7 @@ def _check_generated_names(ids: list[str]) -> None:
 
 
 @pytest.mark.parametrize("name, scope", MODULE_SCOPES.items())
-def test_every_public_module_default_has_readable_collision_safe_ids(
-    name: str, scope: str
-) -> None:
+def test_every_public_module_default_has_readable_collision_safe_ids(name: str, scope: str) -> None:
     with Graph() as graph:
         build = _module_factory(graph, name)
         before = {row["id"] for row in graph.describe()}
@@ -212,8 +223,7 @@ def test_every_public_module_default_has_readable_collision_safe_ids(
             expected_scope = scope if index == 0 else f"{scope}{index}"
             assert expected_scope in created
             assert all(
-                node == expected_scope or node.startswith(f"{expected_scope}/")
-                for node in created
+                node == expected_scope or node.startswith(f"{expected_scope}/") for node in created
             )
             current = {node.removeprefix(expected_scope) for node in created}
             if suffixes is None:
@@ -231,9 +241,17 @@ def test_public_node_factory_scan_is_complete() -> None:
         name
         for name in api.__all__
         if inspect.isfunction(value := getattr(api, name))
+        and not name.endswith("_of")  # a handle of nodes that exist already
         and any(
             word in str(inspect.signature(value).return_annotation)
-            for word in ("Node[", "WireBridge", "WireEdgeGroupIn")
+            for word in (
+                "Node[",
+                "WireBridge",
+                "WireEdgeGroupIn",
+                "Pausable",
+                "Pullable",
+                "Restartable",
+            )
         )
     }
     assert actual == set(MODULE_SCOPES)
