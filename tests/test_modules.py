@@ -877,3 +877,18 @@ def test_an_asyncio_clock_of_another_thread_is_refused_when_the_graph_is_built()
     worker.join()
     with pytest.raises(graphrefly.GraphReflyValueError, match="another thread"):
         Graph(clock=made[0])
+
+
+# ---- the re-review's findings on the modules ---------------------------------------------------
+
+
+def test_a_zero_initial_delay_never_overflows() -> None:
+    assert RetryPolicy(max_attempts=5000, initial_ms=0, factor=2.0).delay_after(1026) == 0.0
+
+
+def test_pausable_of_refuses_a_node_that_is_no_pausable() -> None:
+    g = Graph()
+    a = g.state(1, name="a")
+    g.derived([a], lambda v: v, "one")
+    with pytest.raises(graphrefly.GraphReflyValueError, match="not a pausable"):
+        pausable_of(g, "one")

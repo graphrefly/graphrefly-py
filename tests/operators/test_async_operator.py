@@ -204,3 +204,33 @@ def test_async_recipes_restores_latest_async_on_its_runner() -> None:
     assert 20 in asyncio.run(main())
     with pytest.raises(Exception, match="AsyncRunner"):
         op.async_recipes(object())  # type: ignore[arg-type]
+
+
+def test_a_lost_job_ends_latest_async_with_error() -> None:
+    """A job whose coroutine is closed unfinished, not dropped on purpose, ends the operator
+    as a lost job of async_node does."""
+
+    class _Pending:
+        def __await__(self) -> Any:
+            while True:
+                yield
+
+    class _Held:
+        def __init__(self) -> None:
+            self.coroutines: list[Any] = []
+
+        def spawn(self, job: Any) -> object:
+            coroutine = job()
+            coroutine.send(None)
+            self.coroutines.append(coroutine)
+            return object()
+
+    runner = _Held()
+    g = Graph()
+    s = g.state(1, name="s")
+    x = op.latest_async(g, s, lambda value, signal: _Pending(), runner=runner, name="x")
+    seen: list[Message[Any]] = []
+    x.subscribe(seen.extend)
+    runner.coroutines[0].close()
+    assert not g.closed
+    assert ("ERROR", "the async job was closed before it finished") in seen

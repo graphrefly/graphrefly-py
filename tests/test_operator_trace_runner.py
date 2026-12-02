@@ -210,3 +210,49 @@ def test_a_map_replaced_over_two_inputs_is_refused() -> None:
 
 def test_a_tuple_payload_does_not_match_a_list() -> None:
     assert not ot.json_equal([1, 2], (1, 2))
+
+
+def test_a_replace_of_a_retry_is_refused() -> None:
+    trace: dict[str, Any] = {
+        "id": "T-6",
+        "detail": "messages",
+        "nodes": [
+            {"id": "s", "state": [1]},
+            {"id": "t", "state": [2]},
+            {
+                "id": "x",
+                "op": "retry",
+                "deps": ["s"],
+                "args": {"of": {"op": "derived", "args": {"f": "tuple"}}, "maxAttempts": 2},
+            },
+        ],
+        "steps": [["subscribe", "k", "x"], ["replace", "x", ["t"]]],
+        "expect": [[["k", "x", [["START"], ["DATA", [1]]]]], []],
+    }
+    result = ot.result_of(trace)
+    assert result["result"] == "fail" and "places nodes of its own" in result["detail"]
+
+
+def test_a_replaced_latest_async_keeps_its_jobs() -> None:
+    trace: dict[str, Any] = {
+        "id": "T-7",
+        "detail": "messages",
+        "nodes": [
+            {"id": "s", "state": []},
+            {"id": "t", "state": []},
+            {"id": "x", "op": "latestAsync", "deps": ["s"], "args": {"f": "job"}},
+        ],
+        "steps": [
+            ["subscribe", "k", "x"],
+            ["replace", "x", ["t"]],
+            ["set", "t", 1],
+            ["resolve", "x", 1, 10],
+        ],
+        "expect": [
+            [["k", "x", [["START"]]]],
+            [["k", "x", [["START"]]]],
+            [["k", "x", [["PENDING"], ["RESOLVED"]]]],
+            [["k", "x", [["PENDING"], ["DATA", 10]]]],
+        ],
+    }
+    assert ot.result_of(trace) == {"id": "T-7", "result": "pass"}

@@ -51,3 +51,61 @@ def test_a_restored_merge_map_checks_its_saved_capacity() -> None:
     registry = {**op.OPERATOR_RECIPES, "follow": lambda c, at: lambda v: at.graph.find(v)}
     with pytest.raises(GraphReflyRestoreError, match="capacity"):
         restore_graph(cp, registry=registry)
+
+
+# ---- the re-review's findings ----------------------------------------------------------------
+
+
+def test_a_recipe_of_a_dict_subclass_is_copied() -> None:
+    from collections import OrderedDict
+
+    g = Graph()
+    a = g.state(1, name="a")
+    config: OrderedDict[str, Any] = OrderedDict(k=[1])
+    p = g.derived([a], lambda v: v, "p", recipe=Recipe("x", config))
+    config["k"].append(2)
+    config["new"] = True
+    assert g.definition(p).recipe == Recipe("x", {"k": [1]})
+
+
+def test_a_recipe_is_copied_near_the_recursion_limit_and_when_deep() -> None:
+    import sys
+
+    from graphrefly._kernel.graph import copy_data
+
+    deep: list[Any] = []
+    tip = deep
+    for _ in range(100_000):
+        tip.append([])
+        tip = tip[0]
+    assert copy_data(deep) is not deep
+
+    def near_the_limit(depth: int) -> object:
+        if depth > 0:
+            return near_the_limit(depth - 1)
+        return copy_data({"k": [1]})
+
+    shallow = near_the_limit(sys.getrecursionlimit() - 60)
+    assert shallow == {"k": [1]}
+
+
+def test_only_operators_that_place_nodes_under_their_name_refuse_one_in_use() -> None:
+    import graphrefly
+
+    g = Graph()
+    s = g.state(1, name="s")
+    control = graphrefly.pause_control(g, "gate")
+    op.pause(g, s, control.locks, name="gate")  # places nothing under gate/
+
+
+def test_an_object_with_an_async_call_is_refused() -> None:
+    class Later:
+        async def __call__(self, value: int) -> bool:
+            return True
+
+    g = Graph()
+    a = g.state(1, name="a")
+    with pytest.raises(GraphReflyValueError):
+        op.map(g, a, Later())
+    with pytest.raises(Exception, match="async"):
+        g.derived([a], Later())

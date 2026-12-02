@@ -434,37 +434,54 @@ def _resolve(node: _Node, msgs: Array) -> Array:
 
 
 def copy_data(value: object) -> object:
-    """The kernel's own copy of a recipe (R-node@4): dicts, lists and tuples are copied all
-    the way down, shared and cyclic parts as they are shared; anything else is kept as it
-    is, as it is not JSON and no capture takes it. A recipe nested too deep to copy is kept
-    as it was given rather than failing the request."""
+    """The kernel's own copy of a recipe (R-node@4): dicts, lists and tuples (subclasses as
+    their plain kind) are copied all the way down, without recursion, shared and cyclic parts
+    as they are shared; anything else is kept as it is, as it is not JSON and no capture
+    takes it. A tuple reached again inside itself is kept as given."""
 
-    memo: dict[int, object] = {}
-
-    def copy(item: object) -> object:
-        kind = type(item)
-        if kind not in (dict, list, tuple):
-            return item
-        key = id(item)
-        if key in memo:
-            return memo[key]
-        if kind is dict:
-            out: dict[object, object] = {}
-            memo[key] = out
-            for k, v in item.items():  # type: ignore[attr-defined]
-                out[k] = copy(v)
-            return out
-        if kind is list:
-            items: list[object] = []
-            memo[key] = items
-            items.extend(copy(v) for v in item)  # type: ignore[attr-defined]
-            return items
-        return tuple(copy(v) for v in item)  # type: ignore[attr-defined]
-
-    try:
-        return copy(value)
-    except RecursionError:
+    containers = (dict, list, tuple)
+    if not isinstance(value, containers):
         return value
+    memo: dict[int, object] = {}
+    open_: set[int] = set()
+    stack: list[tuple[object, bool]] = [(value, False)]
+
+    def copied(item: object) -> object:
+        return memo.get(id(item), item) if isinstance(item, containers) else item
+
+    while stack:
+        item, finish = stack.pop()
+        key = id(item)
+        if not finish:
+            if key in memo or key in open_:
+                continue
+            open_.add(key)
+            if isinstance(item, dict):
+                memo[key] = {}
+            elif isinstance(item, list):
+                memo[key] = []
+            stack.append((item, True))
+            children: Iterable[object] = item.values() if isinstance(item, dict) else item  # type: ignore[assignment]
+            for child in children:
+                if (
+                    isinstance(child, containers)
+                    and id(child) not in memo
+                    and id(child) not in open_
+                ):
+                    stack.append((child, False))
+            continue
+        if isinstance(item, dict):
+            target = memo[key]
+            assert isinstance(target, dict)
+            target.update((k, copied(v)) for k, v in item.items())
+        elif isinstance(item, list):
+            target_list = memo[key]
+            assert isinstance(target_list, list)
+            target_list.extend(copied(v) for v in item)
+        else:
+            memo[key] = tuple(copied(v) for v in item)  # type: ignore[attr-defined]
+        open_.discard(key)
+    return memo[id(value)]
 
 
 def error_payload(error: BaseException) -> object:

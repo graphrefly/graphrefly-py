@@ -662,11 +662,15 @@ def _replace(run: Run, node_id: str, dep_ids: list[str]) -> None:
     graph = run.graph
     node = _find(graph, node_id)
     spec = next(n for n in run.trace["nodes"] if n["id"] == node_id)
+    if spec["op"] in ("retry", "repeat"):
+        # They place nodes of their own (<id>/inner, <id>/restart), which a new instance
+        # would place again; the reference refuses such a replace too.
+        raise Refused(f"replace of {node_id}: a {spec['op']} places nodes of its own")
     scratch = Graph(clock=ManualClock())
     for dep in dict.fromkeys(dep_ids):
         scratch.state(name=dep)
-    scratch_run = Run(run.trace, scratch, ManualClock())
-    Kit(scratch, {}, scratch_run).build(
+    # The scratch build's adapters keep what they own (jobs) in the real run.
+    Kit(scratch, {}, run).build(
         spec["op"], [_find(scratch, dep) for dep in dep_ids], spec.get("args", {}), node_id
     )
     built = scratch.definition(_find(scratch, node_id))

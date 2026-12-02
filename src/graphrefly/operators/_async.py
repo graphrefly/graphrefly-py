@@ -29,6 +29,7 @@ from graphrefly._async import (
     AsyncRunner,
     _AsyncCompletionGate,
     _AsyncJob,
+    _lost_job,
     _QueuedCompletionGate,
     _runner_reentry_queue,
     _should_suppress_async_error,
@@ -161,7 +162,11 @@ def _latest_async(
                     settled = await result if isawaitable(result) else result
                     gate.emit(settled, is_current, final=True)
                 except GeneratorExit:
-                    raise  # the coroutine is closed, as one never awaited again is
+                    # Closed unfinished: dropped on purpose by a newer input or a close,
+                    # or lost, which ends the operator as a lost job of async_node does.
+                    if not task.cancel_requested:
+                        gate.error(_lost_job(GeneratorExit()), is_current)
+                    raise
                 except BaseException as error:
                     if _should_suppress_async_error(task, error):
                         return

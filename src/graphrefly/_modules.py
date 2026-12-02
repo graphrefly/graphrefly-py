@@ -190,7 +190,8 @@ def pausable_of(graph: Graph, name: str, control: PauseControl | None = None) ->
 
     node = _node(graph, name)
     if control is None:
-        locks = graph.definition(node).deps[1]
+        deps = graph.definition(node).deps
+        locks = deps[1] if len(deps) == 2 else None
         if not isinstance(locks, State):
             msg = f"{name} is not a pausable: its second input is not a lock state"
             raise GraphReflyValueError(msg)
@@ -416,6 +417,8 @@ class RetryPolicy:
 
         if failed_attempt < 1 or failed_attempt >= self.max_attempts:
             return None
+        if self.initial_ms == 0:
+            return 0.0 if self.max_ms is None else min(0.0, float(self.max_ms))
         try:
             delay = float(self.initial_ms * self.factor ** (failed_attempt - 1))
         except OverflowError:

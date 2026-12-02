@@ -31,7 +31,10 @@ def check_callable(
     if not callable(callback):
         msg = f"{where}: its callback is a function"
         raise GraphReflyValueError(msg)
-    if not may_be_async and (iscoroutinefunction(callback) or isasyncgenfunction(callback)):
+    call = getattr(callback, "__call__", None)  # noqa: B004 - an object's async __call__
+    if not may_be_async and any(
+        iscoroutinefunction(f) or isasyncgenfunction(f) for f in (callback, call)
+    ):
         msg = f"{where}: its callback is synchronous; an async one gives a coroutine, not a result"
         raise GraphReflyValueError(msg)
     return callback
@@ -97,12 +100,16 @@ def data(values: Iterable[object]) -> list[Any]:
     return [(_k.DATA, value) for value in values]
 
 
-def place(graph: Graph, name: str | None, default: str) -> str:
-    """The operator node's name: the one given, or the module default (R-naming@1). A name
-    given is refused when nodes already sit under it, since an operator may place its own
-    there, such as ``<name>/inner``."""
+def place(graph: Graph, name: str | None, default: str, *, places_under: bool = False) -> str:
+    """The operator node's name: the one given, or the module default (R-naming@1). An
+    operator that places nodes of its own under its name (``<name>/inner``) refuses a name
+    given that already has nodes under it."""
 
-    if name is not None and any(node.startswith(f"{name}/") for node in graph._nodes):
+    if (
+        places_under
+        and name is not None
+        and any(node.startswith(f"{name}/") for node in graph._nodes)
+    ):
         msg = f"{name}: nodes already sit under this name; give the operator another"
         raise GraphReflyValueError(msg)
     return graph._module_name(name, default)

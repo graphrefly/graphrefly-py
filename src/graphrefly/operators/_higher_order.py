@@ -182,7 +182,7 @@ def _build(
     default: str,
 ) -> Node[Any]:
     check_callable(default, project)
-    node_name = place(g, name, default)
+    node_name = place(g, name, default, places_under=True)
     ref = _REFS[mode]
     saved: Recipe | None = None
     if recipe is not None:

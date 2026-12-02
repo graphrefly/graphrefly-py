@@ -88,7 +88,7 @@ def catch_error(
     without the handler; it switches at most once. Given a ``recipe`` that builds
     ``handler``, it can be restored, on its replacement if it had switched."""
 
-    run_name = place(g, name, "catchError")
+    run_name = place(g, name, "catchError", places_under=True)
     run = _catch_run(g, run_name, check_callable("catchError", handler))
     return g.node(
         [src],
@@ -120,7 +120,7 @@ def _owned(
         msg = f"{default}: its inner has one dependency at least"
         raise GraphReflyValueError(msg)
     check_distinct(default, dep_list)
-    prefix = place(g, name, default)
+    prefix = place(g, name, default, places_under=True)
     dep_ids = [g._node_id(dep) for dep in dep_list]
     # Refuses a retry that waits on a graph without a clock, before anything is placed.
     run, setup = _owner(g, prefix, dep_ids, rounds, policy)
