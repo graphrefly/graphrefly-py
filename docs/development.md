@@ -95,7 +95,8 @@ reference kernel on random graphs (needs `node`; reads the root checkout only).
   A node that cannot be restored is refused as `not restorable: <id>: <reason>`: a
   local-only node (no recipe) when the checkpoint is restored, a node whose private
   state or values are not JSON when it is captured.
-- A callback `Exception` becomes the node's ERROR as `GraphCallbackError`. A
+- A callback `Exception` becomes the node's ERROR, its payload the exception's message,
+  `str(error)` (R-failure@5, graphrefly-py:D23); an async job's failure does the same. A
   subscribe/observe callback `Exception` goes to `Graph(report=...)` as a
   `SubscriberCallbackError` (logged on the `graphrefly` logger without a reporter);
   nothing keeps it (graphrefly-py:D11). A fatal `BaseException` (KeyboardInterrupt, SystemExit, ...), a

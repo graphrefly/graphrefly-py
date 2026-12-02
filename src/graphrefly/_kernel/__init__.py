@@ -15,6 +15,7 @@ from graphrefly._kernel.graph import (
     Seed,
     Setup,
     TraceEntry,
+    error_payload,
     is_updater,
     same_value,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "Setup",
     "Signal",
     "TraceEntry",
+    "error_payload",
     "is_updater",
     "same_value",
 ]

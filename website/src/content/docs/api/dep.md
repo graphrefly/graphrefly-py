@@ -9,7 +9,7 @@ description: "One dependency as an invocation sees it, ``ctx.deps[i]`` (R-invoca
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_facade.py:375`
+**Source:** `src/graphrefly/_facade.py:374`
 
 ## Signature
 
@@ -38,3 +38,4 @@ whether an INVALIDATE arrived on it, under the manual INVALIDATE policy.
 | `has` | `bool` | Return whether a value was received from the dependency and not invalidated. |
 | `value` | `object` | Return the latest value received, or ``graphrefly.SENTINEL`` without one. |
 | `invalidated` | `bool` | Return whether an INVALIDATE arrived on this input (manual policy only). |
+| `replaced` | `bool` | Return whether the dependency got a new instance since this function last ran (R-invocation@4, graphrefly-py:D24). |

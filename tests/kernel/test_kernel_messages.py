@@ -59,7 +59,7 @@ def test_c26_retired_type_in_output_ends_the_node_and_reaches_no_sink(
     pending, error = sink.arrays[1]
     assert pending == (PENDING,)
     assert error[0] == ERROR
-    assert isinstance(error[1], KernelError)
+    assert isinstance(error[1], str) and "unknown message type" in error[1]  # R-failure@5
     assert "unknown message type" in str(error[1])
     assert len(sink.arrays) == 2  # nothing of the rejected array, nor the later DATA
     assert not any(m[0] == retired[0] for array in sink.arrays for m in array)
@@ -143,7 +143,7 @@ def test_c42_uncaught_rejection_is_the_nodes_error(harness: Harness) -> None:
 
     ((start, error),) = sink.arrays
     assert start == (START,)
-    assert error[0] == ERROR and isinstance(error[1], KernelError)
+    assert error[0] == ERROR and isinstance(error[1], str) and error[1]  # its message (R-failure@5)
     assert g.get("N").ended == error
 
 
@@ -278,7 +278,7 @@ def test_error_payload_may_be_any_non_bool_diagnostic(harness: Harness) -> None:
 # ---- Failure semantics (graphrefly-py:D2) -----------------------------------
 
 
-def test_a_function_exception_is_its_nodes_error_with_the_exception_as_payload(
+def test_a_function_exception_is_its_nodes_error_with_its_message_as_payload(
     harness: Harness,
 ) -> None:
     g = harness.graph
@@ -291,7 +291,7 @@ def test_a_function_exception_is_its_nodes_error_with_the_exception_as_payload(
 
     g.node("N", ["A"], n)
     sink = harness.sink("N")
-    assert sink.arrays == [((START,), (ERROR, boom))]
+    assert sink.arrays == [((START,), (ERROR, "boom"))]  # R-failure@5, graphrefly-py:D23
 
 
 def test_a_sink_exception_goes_to_the_reporter_and_is_not_a_node_error(

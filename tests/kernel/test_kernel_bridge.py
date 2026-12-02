@@ -294,7 +294,7 @@ def test_c1b_a_value_that_is_not_bytes_is_the_outbound_nodes_error() -> None:
     sent: list[tuple[Message, ...]] = []
     sender.subscribe("s", "out", sent.append)
     (start, error) = sent[0]
-    assert error[0] == ERROR and isinstance(error[1], TypeError)
+    assert error == (ERROR, "out: edge x sent a DATA that is not bytes; encode it before the edge")
     assert "not bytes" in str(error[1])
 
 

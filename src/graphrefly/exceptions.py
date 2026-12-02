@@ -26,17 +26,7 @@ class GraphReflyRestoreError(GraphReflyRuntimeError):
 
 
 class CallbackError(GraphReflyError):
-    """A Python callback failed and is mapped into graph ERROR."""
-
-
-class GraphCallbackError(CallbackError):
-    """Callback failure represented as a graph ERROR payload."""
-
-    def __init__(self, type_name: str, message: str, raw: object | None = None) -> None:
-        self.type_name = type_name
-        self.message = message
-        self.raw = raw
-        super().__init__(f"{type_name}: {message}" if type_name else message)
+    """A Python callback failed outside a node function: the base of SubscriberCallbackError."""
 
 
 class SubscriberCallbackError(CallbackError):

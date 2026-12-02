@@ -405,9 +405,8 @@ def test_c35_rewire_keeps_the_instance_and_runs_between_waves(harness: Harness) 
     assert g.get("D").values == ("C=c2,G=g",)
     assert during(g, lambda: g.set("C", "c3")) == []
 
-    for bad in (["D"], ["C", "C"]):
-        with pytest.raises(KernelError):
-            d.rewire(bad)
+    with pytest.raises(KernelError):
+        d.rewire(["D"])  # a dependency given twice is taken (R-request-order@7): C-53
     g.node("after", ["D"], echo)
     with pytest.raises(KernelError, match="depend on itself through after"):
         d.rewire(["after"])
@@ -599,8 +598,6 @@ def test_replace_during_a_wave_waits_and_is_refused_for_states_and_cycles(
         g.replace("a", [], echo)
     with pytest.raises(KernelError, match="depend on itself"):
         g.replace("x", ["y"], echo)
-    with pytest.raises(KernelError, match="distinct"):
-        g.replace("x", ["a", "a"], echo)
 
 
 def test_replace_snapshot_is_one_wave_so_a_diamond_below_settles_once(harness: Harness) -> None:

@@ -81,7 +81,6 @@ from graphrefly._wire_facade import (
 )
 from graphrefly.exceptions import (
     CallbackError,
-    GraphCallbackError,
     GraphReflyCheckpointError,
     GraphReflyError,
     GraphReflyNoDataError,
@@ -107,7 +106,6 @@ __all__ = [
     "Dep",
     "ErrorMessage",
     "Graph",
-    "GraphCallbackError",
     "GraphCheckpoint",
     "GraphEvent",
     "GraphReentryQueue",

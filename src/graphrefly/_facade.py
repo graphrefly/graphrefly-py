@@ -18,7 +18,6 @@ from graphrefly._kernel.graph import BOUNDARY_NAME_ERROR, NAME_ERROR
 from graphrefly._sentinel import SENTINEL
 from graphrefly.exceptions import (
     CallbackError,
-    GraphCallbackError,
     GraphReflyCheckpointError,
     GraphReflyNoDataError,
     GraphReflyRestoreError,
@@ -430,6 +429,14 @@ class Dep:
 
         _check_dependency_scope(self._dep._ctx)
         return self._dep.invalidated
+
+    @property
+    def replaced(self) -> bool:
+        """Return whether the dependency got a new instance since this function last ran
+        (R-invocation@4, graphrefly-py:D24)."""
+
+        _check_dependency_scope(self._dep._ctx)
+        return self._dep.replaced
 
     def __repr__(self) -> str:
         return f"Dep({self.id!r})"
@@ -1154,7 +1161,7 @@ class Graph:
                 return None
             if not callable(cleanup):
                 msg = "a setup returns its lifetime's cleanup, a callable, or None"
-                raise GraphCallbackError("GraphReflyValueError", msg)
+                raise GraphReflyValueError(msg)
             stop = cast("Callable[[], object]", cleanup)
 
             def close() -> None:
@@ -1503,29 +1510,17 @@ def _reject_async_callable(callback: Callable[..., object]) -> None:
         raise GraphReflyRuntimeError(msg)
 
 
-def _callback_error(error: BaseException) -> GraphCallbackError:
-    if isinstance(error, GraphCallbackError):
-        return error
-    return GraphCallbackError(type(error).__name__, str(error), raw=error)
-
-
 def _guard[V](
     fn: Callable[[_k.Ctx], V], authored: Callable[..., object] | None
 ) -> Callable[[_k.Ctx], V]:
-    """The one place a user callback's Exception becomes a GraphCallbackError, which the
-    kernel turns into the node's ERROR; a fatal error or a BaseException passes through.
-
-    Every node function and setup the facade gives the kernel goes through here. The
+    """Every node function and setup the facade gives the kernel goes through here, so the
     result carries the user's callback, which ``Graph.definition`` reads from the kernel.
+    A callback's Exception goes on to the kernel, whose ERROR payload is its message
+    (R-failure@5, graphrefly-py:D23); a fatal error or a BaseException passes through.
     """
 
     def run(ctx: _k.Ctx) -> V:
-        try:
-            return fn(ctx)
-        except (GraphCallbackError, *_k.FATAL):
-            raise
-        except Exception as error:
-            raise _callback_error(error) from error
+        return fn(ctx)
 
     setattr(run, _AUTHORED, authored)
     return run

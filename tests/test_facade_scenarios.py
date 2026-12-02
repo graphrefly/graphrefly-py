@@ -26,7 +26,6 @@ from graphrefly import (
     START,
     Ctx,
     Graph,
-    GraphCallbackError,
     GraphEvent,
     GraphReflyRestoreError,
     GraphReflyRuntimeError,
@@ -278,7 +277,7 @@ def test_c12_equal_values_stay_data_a_silent_node_settles_and_resolved_is_reject
 
     resolves = g.node([s], lambda ctx: ctx.down([(RESOLVED,)]), name="resolves")
     errors = sink(resolves)
-    assert errors[0][1][0] == ERROR and isinstance(errors[0][1][1], GraphCallbackError)
+    assert errors[0][1][0] == ERROR and "RESOLVED" in errors[0][1][1]
 
 
 # ---- C-15: a terminal settles its pending mark --------------------------------------
@@ -497,7 +496,7 @@ def test_c26_c42_a_message_outside_the_set_is_rejected_before_anything_applies(
     assert sink(node) == [((START,), (DATA, "after"))] and len(caught) == 1
     uncaught = g.node([a], lambda ctx: ctx.down(array), name="U")  # type: ignore[arg-type]
     seen = sink(uncaught)
-    assert seen[0][1][0] == ERROR and isinstance(seen[0][1][1], GraphCallbackError)
+    assert seen[0][1][0] == ERROR and isinstance(seen[0][1][1], str) and seen[0][1][1]
     assert not hasattr(Ctx, "up")  # nothing travels upstream
 
 

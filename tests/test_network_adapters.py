@@ -126,7 +126,7 @@ class OperationCancelled(Exception):
 
 
 def error_messages(seen: list[Message[object]]) -> list[str]:
-    return [msg[1].message for msg in seen if msg[0] == "ERROR"]
+    return [msg[1] for msg in seen if msg[0] == "ERROR"]
 
 
 def data_values(seen: list[Message[object]]) -> list[object]:

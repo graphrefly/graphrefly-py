@@ -15,7 +15,6 @@ from graphrefly import _kernel as _k
 from graphrefly._facade import (
     Graph,
     Node,
-    _callback_error,
     _gate,
     _GraphLifetime,
     _poison_on_fatal,
@@ -392,7 +391,7 @@ class _AsyncCompletionGate:
         *,
         final: bool = True,
     ) -> bool:
-        return self._down([(_k.ERROR, _callback_error(error))], should_apply, final=final)
+        return self._down([(_k.ERROR, _k.error_payload(error))], should_apply, final=final)
 
     def _fatal_now(
         self,

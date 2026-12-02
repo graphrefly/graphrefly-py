@@ -53,7 +53,6 @@ Update Python docstrings or exports, then rerun `pnpm --dir website docs:gen`.
 ## Exceptions
 
 - [`CallbackError`](/api/callbackerror/)
-- [`GraphCallbackError`](/api/graphcallbackerror/)
 - [`GraphReflyCheckpointError`](/api/graphreflycheckpointerror/)
 - [`GraphReflyError`](/api/graphreflyerror/)
 - [`GraphReflyNoDataError`](/api/graphreflynodataerror/)

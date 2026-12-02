@@ -9,7 +9,7 @@ description: "Generated API reference for graphrefly.START."
 
 **Kind:** attribute
 
-**Source:** `src/graphrefly/_facade.py:58`
+**Source:** `src/graphrefly/_facade.py:57`
 
 ## Value
 

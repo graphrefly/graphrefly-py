@@ -154,7 +154,7 @@ class NodeState:
 class _Input:
     """A node's record of one dependency: latest value and terminal, this wave's arrays."""
 
-    __slots__ = ("ended", "frames", "has", "invalidated", "saw", "value")
+    __slots__ = ("ended", "frames", "has", "invalidated", "replaced", "saw", "value")
 
     def __init__(
         self,
@@ -168,6 +168,9 @@ class _Input:
         self.ended = ended
         self.frames: list[Array] = [] if frames is None else frames
         self.invalidated = False
+        # The dependency got a new instance while this node stayed active, and the function
+        # has not run since (R-invocation@4).
+        self.replaced = False
         self.saw = _saw_of(self.frames)
 
 
@@ -206,6 +209,7 @@ class _Node:
         "active",
         "cache",
         "complete_policy",
+        "created",
         "declared_deps",
         "deps",
         "ended",
@@ -274,6 +278,20 @@ class _Node:
         self.pending = False
         self.pending_deps: set[int] = set()
         self.inputs = [_Input() for _ in deps]
+        # Its place in creation order, which orders the requests functions make (R-request-order).
+        self.created = 0
+
+
+class _Queued:
+    """A request waiting for the running one to end: the request it was asked in, and the
+    node whose function asked for it, if one did (R-request-order@7)."""
+
+    __slots__ = ("asked_in", "by", "op")
+
+    def __init__(self, op: Callable[[], None], asked_in: int, by: _Node | None) -> None:
+        self.op = op
+        self.asked_in = asked_in
+        self.by = by
 
 
 class _Delivery:
@@ -415,6 +433,26 @@ def _resolve(node: _Node, msgs: Array) -> Array:
     return out
 
 
+def copy_data(value: object) -> object:
+    """The kernel's own copy of a recipe (R-node@4): dicts and lists are copied all the way
+    down; anything else is kept as it is, as it is not JSON and no capture takes it."""
+
+    if isinstance(value, dict):
+        return {key: copy_data(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [copy_data(item) for item in value]
+    return value
+
+
+def error_payload(error: BaseException) -> object:
+    """The ERROR payload of a throw: the exception's message (R-failure@5, graphrefly-py:D23)."""
+
+    try:
+        return str(error)
+    except Exception:
+        return ""
+
+
 def _clear(inputs: list[_Input]) -> None:
     for record in inputs:
         record.frames = []
@@ -425,12 +463,25 @@ def _clear(inputs: list[_Input]) -> None:
 class Graph:
     """One kernel graph: create nodes, subscribe sinks and feed state nodes."""
 
-    def __init__(self, *, report: Reporter | None = None, trace: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        report: Reporter | None = None,
+        trace: bool = False,
+        require_recipe: bool = False,
+    ) -> None:
         self._nodes: dict[str, _Node] = {}
         self._report_to = report
         self.trace: list[TraceEntry] | None = [] if trace else None
+        # R-node@4: a graph may require a recipe on every computed instance; the kernel
+        # checks only that one was given.
+        self._require_recipe = require_recipe
         self._busy = False
-        self._queue: deque[Callable[[], None]] = deque()
+        self._queue: deque[_Queued] = deque()
+        # Counts requests as they start; a queued request keeps the one it was asked in.
+        self._serial = 0
+        # The node whose function is running; runs never nest.
+        self._running: _Node | None = None
         # While a batch body runs: what it staged per node, and the requests it made.
         self._staging: dict[_Node, _Staged] | None = None
         self._batch_requests: list[Callable[[], None]] | None = None
@@ -466,10 +517,17 @@ class Graph:
         """Create a computed node over declared dependencies (R-node)."""
 
         dep_ids = list(deps)
+        self._check_recipe(node_id, recipe)
         for dep_id in dep_ids:
             self._node_of(dep_id)
-        if len(set(dep_ids)) != len(dep_ids):
-            raise KernelError(f"{node_id} needs distinct dependencies")
+        # Nothing depends on a node that does not exist yet, except through a seed that named
+        # it; its dependencies, and those its own seed gives its first lifetime, may not
+        # depend on it (R-request-order@7). A seed may name nodes made later.
+        for dep_id in [*dep_ids, *(() if seed is None or seed.deps is None else seed.deps)]:
+            if dep_id == node_id or (
+                dep_id in self._nodes and self._depends_on(self._nodes[dep_id], node_id)
+            ):
+                raise KernelError(f"node: {node_id} would depend on itself through {dep_id}")
         for name, policy in (("complete", complete), ("error", error), ("invalidate", invalidate)):
             if policy not in ("auto", "manual"):
                 raise KernelError(f"{name} policy must be 'auto' or 'manual', not {policy!r}")
@@ -482,7 +540,7 @@ class Graph:
                 raise KernelError(f"{node_id}: a seed's ended must be COMPLETE or ERROR")
         node = _Node(node_id, dep_ids, fn, complete, error, invalidate, values, bool(quiet))
         node.setup = setup
-        node.recipe = recipe
+        node.recipe = copy_data(recipe)
         if seed is not None:
             node.ended = seed.ended
             node.private_state = seed.state
@@ -498,7 +556,12 @@ class Graph:
             raise KernelError(BOUNDARY_NAME_ERROR)
         if node.id in self._nodes:
             raise KernelError(f"duplicate node {node.id}")
+        node.created = len(self._nodes)
         self._nodes[node.id] = node
+
+    def _check_recipe(self, where: str, recipe: object) -> None:
+        if self._require_recipe and recipe is None:
+            raise KernelError(f"{where}: this graph requires a recipe on every computed node")
 
     def _node_of(self, node_id: str) -> _Node:
         node = self._nodes.get(node_id)
@@ -517,10 +580,11 @@ class Graph:
             self._batch_requests.append(op)  # the batch's commit has not run yet
             return
         if self._busy:
-            self._queue.append(op)
+            self._queue.append(_Queued(op, self._serial, self._running))
             return
         failure: Exception | None = None
         self._busy = True
+        self._serial += 1
         try:
             try:
                 op()
@@ -529,9 +593,11 @@ class Graph:
             except Exception as error:
                 failure = error
             while self._queue:
+                self._functions_in_creation_order()
                 queued = self._queue.popleft()
+                self._serial += 1
                 try:
-                    queued()
+                    queued.op()
                 except FATAL:
                     raise
                 except Exception as error:
@@ -543,6 +609,21 @@ class Graph:
             self._busy = False
         if failure is not None:
             raise failure
+
+    def _functions_in_creation_order(self) -> None:
+        """R-request-order@7: the requests node functions made during the request that just
+        ended run in the order their nodes were created, each node's own in the order it made
+        them, at the places in the queue such requests were made at. A request made in a
+        batch body, by a sink or from outside a function keeps its place."""
+
+        queue = self._queue
+        serial = self._serial
+        slots = [i for i, q in enumerate(queue) if q.by is not None and q.asked_in == serial]
+        if len(slots) < 2:
+            return
+        ordered = sorted((queue[i] for i in slots), key=lambda q: q.by.created)  # type: ignore[union-attr]
+        for i, queued in zip(slots, ordered, strict=True):
+            queue[i] = queued
 
     def _abandon(self) -> None:
         """Reset in-wave state after a fatal BaseException; delivered arrays stay delivered."""
@@ -599,9 +680,8 @@ class Graph:
             return False  # an ended node gives its snapshot but never runs again
         node.lifetime = _Lifetime()
         if node.seed_deps is not None:
-            # A seeded first lifetime starts on the dependencies a rewire had given it.
-            for dep_id in node.seed_deps:
-                self._node_of(dep_id)
+            # A seeded first lifetime starts on the dependencies a rewire had given it; that
+            # they exist was checked before anything changed (_check_startable).
             node.deps = node.seed_deps
             node.inputs = [_Input() for _ in node.deps]
             node.seed_deps = None
@@ -723,27 +803,49 @@ class Graph:
     def _check_deps(self, op: str, node: _Node, deps: list[str]) -> None:
         for dep_id in deps:
             self._node_of(dep_id)
-        if len(set(deps)) != len(deps):
-            raise KernelError(f"{op}: {node.id} needs distinct dependencies")
         for dep_id in deps:
             if dep_id == node.id or self._depends_on(self._node_of(dep_id), node.id):
                 raise KernelError(f"{op}: {node.id} would depend on itself through {dep_id}")
 
     def _depends_on(self, start: _Node, target: str) -> bool:
-        """Whether ``start`` reaches ``target`` through current or declared dependencies:
-        a closing lifetime puts the declared ones back, so either could close a cycle."""
+        """Whether ``start`` reaches ``target`` through current or declared dependencies, or
+        those a seed gives a first lifetime: a closing lifetime puts the declared ones back
+        and a first activation starts on the seed's, so any of them could close a cycle
+        (R-request-order@7). A seed may name a node not made yet: the name counts, and
+        there is nothing to follow from it."""
 
         seen: set[str] = set()
         stack = [start]
         while stack:
             node = stack.pop()
-            for dep_id in (*node.deps, *node.declared_deps):
+            for dep_id in (*node.deps, *node.declared_deps, *(node.seed_deps or ())):
                 if dep_id == target:
                     return True
-                if dep_id not in seen:
+                if dep_id not in seen and dep_id in self._nodes:
                     seen.add(dep_id)
-                    stack.append(self._node_of(dep_id))
+                    stack.append(self._nodes[dep_id])
         return False
+
+    def _check_startable(self, root: _Node) -> None:
+        """What a request would activate must be able to start: an inactive node starts on
+        its seed's list where it has one, and a seed may name a node never made. Checked
+        before anything changes, so a refusal leaves every node as it was
+        (R-subscription@5)."""
+
+        seen: set[str] = set()
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            if node.active or node.is_state or node.ended is not None or node.id in seen:
+                continue
+            seen.add(node.id)
+            for dep_id in node.seed_deps if node.seed_deps is not None else node.deps:
+                dep = self._nodes.get(dep_id)
+                if dep is None:
+                    raise KernelError(
+                        f"{node.id} cannot start: its seed names {dep_id}, which does not exist"
+                    )
+                stack.append(dep)
 
     def replace(
         self,
@@ -765,9 +867,12 @@ class Graph:
         node = self._node_of(node_id)
         if node.is_state:
             raise KernelError(f"{node_id} is not a computed node")
+        self._check_recipe(f"replace: {node_id}", recipe)
+        # R-node@4: the list and the recipe as they are now, not when the request runs.
         dep_ids = list(deps)
+        kept_recipe = copy_data(recipe)
         self._check_deps("replace", node, dep_ids)
-        self._request(lambda: self._replace_node(node, dep_ids, fn, setup, recipe))
+        self._request(lambda: self._replace_node(node, dep_ids, fn, setup, kept_recipe))
 
     def _replace_node(
         self,
@@ -780,6 +885,9 @@ class Graph:
         # Checked again when it runs: a request before it may have changed the topology
         # (two replaces in one batch body could otherwise close a cycle).
         self._check_deps("replace", node, deps)
+        if node.active:
+            for dep_id in deps:  # an active node acquires them
+                self._check_startable(self._node_of(dep_id))
         old = node.lifetime  # None when inactive, or when the old instance has ended
         if old is not None:
             old.open = False
@@ -826,7 +934,11 @@ class Graph:
         edges: list[_Edge] = []
         for sub in list(node.subs):
             if type(sub) is _Edge:
-                sub.node.inputs[sub.index] = _Input()
+                # Nothing of the old instance remains, its terminal included, and the
+                # dependent's next run is told (R-subscription@5, R-invocation@4).
+                fresh = _Input()
+                fresh.replaced = True
+                sub.node.inputs[sub.index] = fresh
                 edges.append(sub)
             else:
                 assert isinstance(sub, _Sink)
@@ -844,13 +956,13 @@ class Graph:
             self._close_lifetime(node)
 
     def _ask_rewire(self, node: _Node, lifetime: _Lifetime, deps: list[str]) -> None:
-        if len(set(node.deps)) != len(node.deps):
-            raise KernelError(f"rewire: {node.id} needs distinct dependencies")
         self._check_deps("rewire", node, deps)
 
         def op() -> None:
             if lifetime.open and node.lifetime is lifetime:
                 self._check_deps("rewire", node, deps)  # again: the topology may have changed
+                for dep_id in deps:
+                    self._check_startable(self._node_of(dep_id))
                 added = self._exchange(node, deps)
                 if any(node.inputs[index].frames for index in added):
                     self._settle(node)
@@ -861,16 +973,17 @@ class Graph:
         """Give ``node`` the dependency list ``deps``; return the added positions.
 
         An inactive node only changes its list. For an active one a dependency in both
-        lists keeps its connection and record; an added one is acquired before any is
-        released, so a shared upstream stays active; then a removed one is released,
-        without a wave.
+        lists keeps its connection and record; one given more than once is matched in
+        order, the k-th place it has in the new list keeping the k-th connection held to it
+        (R-request-order@7). An added one is acquired before any is released, so a shared
+        upstream stays active; then a removed one is released, without a wave.
         """
 
         if not node.active:
             node.deps = deps
             node.inputs = [_Input() for _ in deps]
             return []
-        held: dict[str, tuple[_Input, _Edge | None]] = {}
+        held: dict[str, deque[tuple[_Input, _Edge | None]]] = {}
         for index, dep_id in enumerate(node.deps):
             edge = next(
                 (
@@ -880,16 +993,16 @@ class Graph:
                 ),
                 None,
             )
-            held[dep_id] = (node.inputs[index], edge)
+            held.setdefault(dep_id, deque()).append((node.inputs[index], edge))
         added: list[int] = []
         inputs: list[_Input] = []
         for index, dep_id in enumerate(deps):
-            kept = held.pop(dep_id, None)
-            if kept is None:
+            places = held.get(dep_id)
+            if not places:
                 added.append(index)
                 inputs.append(_Input())
                 continue
-            record, edge = kept
+            record, edge = places.popleft()
             if edge is not None:
                 edge.index = index
             inputs.append(record)
@@ -897,9 +1010,10 @@ class Graph:
         node.deps = deps
         for index in added:
             self._acquire(node, index)
-        for dep_id, (_record, edge) in held.items():
-            if edge is not None:
-                self._release(self._node_of(dep_id), edge)
+        for dep_id, left in held.items():
+            for _record, edge in left:
+                if edge is not None:
+                    self._release(self._node_of(dep_id), edge)
         return added
 
     # ---- Invocation (R-invocation, R-failure) -----------------------------
@@ -911,6 +1025,7 @@ class Graph:
         if node.seed_note is not _NO_VALUE:
             ctx._seed = node.seed_note  # the seeded instance's first run only
             node.seed_note = _NO_VALUE
+        previous, self._running = self._running, node
         try:
             if not lifetime.setup_done:
                 # The lifetime's setup runs first, once, in this invocation: what it sends
@@ -924,9 +1039,13 @@ class Graph:
         except FATAL:
             raise
         except Exception as error:
-            return [[(ERROR, error)]]  # what it sent before the throw is dropped
+            # What it sent before the throw is dropped (R-failure@5).
+            return [[(ERROR, error_payload(error))]]
         finally:
+            self._running = previous
             ctx._invoking = False
+            for record in node.inputs:
+                record.replaced = False  # this run was told, and no later one is
         return ctx._out
 
     def _later(
@@ -1222,6 +1341,7 @@ class Graph:
             if any(isinstance(s, _Sink) and s.id == sink_id for s in node.subs):
                 return
             if not node.active:
+                self._check_startable(node)
                 self._activate(node)
             sink = _Sink(sink_id, callback)
             node.subs.append(sink)
@@ -1342,7 +1462,7 @@ class Graph:
         def commit() -> None:
             # The body's requests run after this wave and before anything it requests;
             # they stay queued also when a set function below fails the commit.
-            self._queue.extendleft(reversed(requests))
+            self._queue.extendleft(_Queued(op, 0, None) for op in reversed(requests))
             for node, entry in staged.items():
                 if entry.lifetime is None and node.ended is not None:
                     # Ended by an earlier request: the host input is refused, and with it
@@ -1398,7 +1518,7 @@ class Graph:
             tuple(node.declared_deps),
             node.fn,
             node.setup,
-            node.recipe,
+            copy_data(node.recipe),
             node.complete_policy,
             node.error_policy,
             node.invalidate_policy,

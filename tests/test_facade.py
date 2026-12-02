@@ -24,7 +24,6 @@ from graphrefly import (
     CallbackError,
     Ctx,
     Graph,
-    GraphCallbackError,
     GraphEvent,
     GraphReflyCheckpointError,
     GraphReflyNoDataError,
@@ -142,7 +141,6 @@ def test_package_surface_is_the_d4_api() -> None:
         "GraphReflyRestoreError",
         "GraphReflyNoDataError",
         "CallbackError",
-        "GraphCallbackError",
         "SubscriberCallbackError",
         # version
         "version",
@@ -392,7 +390,7 @@ def test_ctx_down_sends_mixed_arrays_and_rejects_kernel_only_types() -> None:
         assert seen == [(("START",), ("DATA", 1), ("COMPLETE",))]
 
 
-def test_a_callback_exception_is_the_nodes_error_as_graph_callback_error() -> None:
+def test_a_callback_exception_is_the_nodes_error_with_its_message() -> None:
     with Graph() as g:
         a = g.state(1, name="a")
         boom = ValueError("boom")
@@ -405,12 +403,8 @@ def test_a_callback_exception_is_the_nodes_error_as_graph_callback_error() -> No
         node.subscribe(seen.append)
         (start, error) = seen[0]
         assert start == ("START",)
-        assert error[0] == "ERROR" and isinstance(error[1], GraphCallbackError)
-        assert (error[1].type_name, error[1].message, error[1].raw) == (
-            "ValueError",
-            "boom",
-            boom,
-        )
+        # The payload is the exception's message (R-failure@5, graphrefly-py:D23).
+        assert error == ("ERROR", "boom")
         assert node.status.output == "errored"
 
 
@@ -421,8 +415,7 @@ def test_an_uncaught_rejected_down_is_the_nodes_error() -> None:
         seen: Arrays = []
         node.subscribe(seen.append)
         error = seen[0][1]
-        assert error[0] == "ERROR" and isinstance(error[1], GraphCallbackError)
-        assert error[1].type_name == "GraphReflyValueError"
+        assert error[0] == "ERROR" and isinstance(error[1], str) and "START" in error[1]
 
 
 def test_async_callbacks_are_rejected_at_registration() -> None:
@@ -449,8 +442,7 @@ def test_an_awaitable_returned_by_a_callback_is_an_error_without_leaking_it() ->
         seen: Arrays = []
         node.subscribe(seen.append)
         error = seen[0][1]
-        assert error[0] == "ERROR" and isinstance(error[1], GraphCallbackError)
-        assert error[1].type_name == "CallbackError"
+        assert error == ("ERROR", "async callbacks are deferred to a later adapter slice")
 
 
 def test_setup_runs_once_per_lifetime_and_its_cleanup_at_close() -> None:
@@ -956,7 +948,6 @@ def test_a_node_that_cannot_be_restored_is_refused_as_not_restorable() -> None:
 
 def test_callback_error_is_public_taxonomy() -> None:
     assert issubclass(CallbackError, graphrefly.GraphReflyError)
-    assert issubclass(GraphCallbackError, CallbackError)
     assert issubclass(SubscriberCallbackError, CallbackError)
 
 

@@ -837,7 +837,7 @@ def test_ctx_state_emit_and_down_reject_async_material_without_leaking_warning(r
         with node.subscribe(seen.extend):
             pass
         (error,) = [msg for msg in seen if msg[0] == "ERROR"]
-        errors[label] = error[1].message
+        errors[label] = error[1]
 
     assert all("async callbacks are deferred" in errors[k] for k in ("state", "emit", "down"))
     assert "SENTINEL" in errors["sentinel"]

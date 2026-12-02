@@ -234,7 +234,7 @@ def test_setup_output_is_part_of_the_first_run_and_its_throw_ends_the_node(
     ran: list[int] = []
     g.node("M", ["A"], lambda ctx: ran.append(1), setup=failing)
     g.subscribe("m", "M")
-    assert g.get("M").ended == (ERROR, boom) and ran == []
+    assert g.get("M").ended == (ERROR, "setup failed") and ran == []
 
 
 def test_the_signal_is_aborted_at_close_not_by_invalidate_or_a_rerun(harness: Harness) -> None:

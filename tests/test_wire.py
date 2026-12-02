@@ -19,7 +19,6 @@ import pytest
 import graphrefly
 from graphrefly import (
     Graph,
-    GraphCallbackError,
     Message,
     WireBridgeAckTimeout,
     WireBridgeIssue,
@@ -217,8 +216,7 @@ def test_c1b_a_value_that_is_not_bytes_is_the_outbound_nodes_error() -> None:
         seen: list[tuple[Message[Any], ...]] = []
         out.subscribe(seen.append)
         error = seen[0][-1]
-        assert error[0] == "ERROR" and isinstance(error[1], GraphCallbackError)
-        assert "not bytes" in error[1].message
+        assert error[0] == "ERROR" and "not bytes" in error[1]
 
 
 def test_c1b_frames_by_hand_through_the_public_receiver() -> None:

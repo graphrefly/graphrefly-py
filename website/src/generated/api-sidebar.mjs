@@ -153,10 +153,6 @@ export const apiSidebar = [
         "link": "/api/callbackerror"
       },
       {
-        "label": "GraphCallbackError",
-        "link": "/api/graphcallbackerror"
-      },
-      {
         "label": "GraphReflyCheckpointError",
         "link": "/api/graphreflycheckpointerror"
       },

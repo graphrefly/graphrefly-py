@@ -9,7 +9,7 @@ description: "A subscribe/observe callback failed at the Python observer boundar
 
 **Kind:** class
 
-**Source:** `src/graphrefly/exceptions.py:42`
+**Source:** `src/graphrefly/exceptions.py:32`
 
 ## Signature
 

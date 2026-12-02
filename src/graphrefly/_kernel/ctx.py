@@ -98,6 +98,14 @@ class Dep:
         self._ctx._check_deps()
         return self._manual_invalidate and self._input.invalidated
 
+    @property
+    def replaced(self) -> bool:
+        """Whether the dependency got a new instance since this function last ran
+        (R-invocation@4); nothing of the old instance is left in this record."""
+
+        self._ctx._check_deps()
+        return self._input.replaced
+
 
 class Ctx:
     """What a node function receives: its inputs, private state and output."""
@@ -171,8 +179,10 @@ class Ctx:
         A request: it runs after the current wave and is dropped once this lifetime has
         closed. Kept dependencies keep their records; removed ones are released without
         a wave; added ones are acquired, and their snapshots, if any, are one input wave.
-        The declared dependencies come back when the lifetime closes. A list with a
-        duplicate, the node itself or a node that depends on it is refused.
+        A dependency given more than once has a connection at each place, the k-th place
+        keeping the k-th connection held to it. The declared dependencies come back when
+        the lifetime closes. A list with the node itself, a node that depends on it, or a
+        node that cannot start is refused (R-request-order@7, R-subscription@5).
         """
 
         if not self._lifetime.open:
