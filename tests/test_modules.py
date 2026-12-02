@@ -723,3 +723,112 @@ def test_the_asyncio_clock_runs_its_callbacks_on_the_graphs_thread() -> None:
 
     with pytest.raises(graphrefly.GraphReflyRuntimeError):
         graphrefly.asyncio_clock()
+
+
+# ---- C-43's restored owners and C-32's later subscriber (graphrefly-py:D29 condition 5) ------
+
+
+def _restored_owner(
+    fail_on: object = None,
+) -> tuple[dict[str, Any], list[int], Any]:
+    """A restart owner over a, retry of three attempts after 10 ms, built with recipes; its
+    inner forwards a and throws on ``fail_on``. Returns a registry factory counter."""
+
+    runs: list[int] = []
+
+    def inner_factory(config: object, at: Any) -> Any:
+        def inner(ctx: Ctx) -> None:
+            runs.append(1)
+            for wave in ctx.deps[0].waves:
+                for value in wave:
+                    if value == fail_on:
+                        raise ValueError("bad input")
+                    ctx.emit(value)
+
+        return inner
+
+    registry = {**MODULE_RECIPES, "inner": inner_factory}
+    return registry, runs, inner_factory
+
+
+def test_c43_an_owner_restored_while_a_retry_waited_waits_its_delay_in_full() -> None:
+    registry, runs, inner_factory = _restored_owner()
+    clock = ManualClock()
+    g = Graph(clock=clock)
+    a = g.state(1, name="a")
+    inner_ctxs: list[Ctx] = []
+
+    def inner(ctx: Ctx) -> None:
+        inner_ctxs.append(ctx)
+        forward(ctx)
+
+    r = restartable(
+        g,
+        [a],
+        inner,
+        name="r",
+        recipe=Recipe("inner"),
+        retry=RetryPolicy(max_attempts=3, initial_ms=10),
+    )
+    sink(r.node)
+    inner_ctxs[-1].down([(ERROR, "e")])  # one failure; the retry waits
+    cp = round_trip(g)
+    saved = next(n for n in cp["nodes"] if n["id"] == "r")["saved"]["state"]
+    assert saved["waiting"] is True and saved["failures"] == 1
+
+    for complete_first in (False, True):
+        restored_clock = ManualClock()
+        rg = restore_graph(cp, registry=registry, clock=restored_clock)
+        if complete_first:
+            rg.find("a").complete()  # type: ignore[union-attr]
+        runs.clear()
+        rs = sink(rg.find("r"))
+        assert runs == []  # no inner started at activation
+        restored_clock.advance(9)
+        assert runs == []
+        restored_clock.advance(1)
+        if complete_first:
+            assert runs == [] and rs[-1][-1] == (ERROR, "e")
+        else:
+            assert runs == [1]  # one fresh inner, no further failure counted
+            assert restartable_of(rg, "r").node.status.output == "open"
+
+
+def test_c43_an_owner_restored_with_a_live_inner_counts_a_failure_at_activation_once() -> None:
+    registry, runs, inner_factory = _restored_owner(fail_on="bad")
+    clock = ManualClock()
+    g = Graph(clock=clock)
+    a = g.state(1, name="a")
+    r = restartable(
+        g,
+        [a],
+        inner_factory(None, None),
+        name="r",
+        recipe=Recipe("inner"),
+        retry=RetryPolicy(max_attempts=3, initial_ms=10),
+    )
+    sink(r.node)
+    cp = round_trip(g)
+    assert next(n for n in cp["nodes"] if n["id"] == "r")["saved"]["state"]["waiting"] is False
+    restored_clock = ManualClock()
+    rg = restore_graph(cp, registry=registry, clock=restored_clock)
+    rg.find("a").set("bad")  # type: ignore[union-attr]
+    runs.clear()
+    rs = sink(rg.find("r"))
+    assert runs == [1]  # the inner ran once on the changed input and failed
+    assert rs[-1][-1] != (ERROR, "bad input") and restored_clock.pending == 1
+    state = rg._kernel.private_state("r")
+    assert state["failures"] == 1 and state["waiting"] is True
+    restored_clock.advance(10)
+    assert runs == [1, 1]  # one fresh inner after the full delay
+
+
+def test_c32_a_later_subscriber_receives_the_last_served_value() -> None:
+    g = Graph()
+    a = g.state(0, name="a")
+    log: list[Any] = []
+    h = pullable(g, a, _serving(log), name="h")
+    sink(h.node)
+    a.set(1)
+    h.pull("p")
+    assert sink(h.node) == [((START,), (DATA, [0, 1]))]
