@@ -14,7 +14,7 @@ description: "Generated API reference for graphrefly.operators.OPERATOR_RECIPES.
 ## Value
 
 ```python
-operators.OPERATOR_RECIPES: dict[str, Any] = {None: _transform_recipes, None: _accumulate_recipes, None: _compare_recipes, None: _select_recipes, None: _combine_recipes, None: _notifier_recipes, None: _gate_recipes, None: _higher_order_recipes, None: _time_recipes, None: _recover_recipes, None: _async_recipes}
+operators.OPERATOR_RECIPES: dict[str, Any] = _transform_recipes | _accumulate_recipes | _compare_recipes | _select_recipes | _combine_recipes | _notifier_recipes | _gate_recipes | _higher_order_recipes | _time_recipes | _recover_recipes | _async_recipes
 ```
 
 The behavior is the root's operator contract: [the operator contracts](https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).

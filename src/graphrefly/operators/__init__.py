@@ -85,19 +85,19 @@ from graphrefly.operators._transform import (
 )
 
 #: Every operator recipe reference with its factory, for ``restore_graph``'s registry.
-OPERATOR_RECIPES: dict[str, Any] = {
-    **_transform_recipes,
-    **_accumulate_recipes,
-    **_compare_recipes,
-    **_select_recipes,
-    **_combine_recipes,
-    **_notifier_recipes,
-    **_gate_recipes,
-    **_higher_order_recipes,
-    **_time_recipes,
-    **_recover_recipes,
-    **_async_recipes,
-}
+OPERATOR_RECIPES: dict[str, Any] = (
+    _transform_recipes
+    | _accumulate_recipes
+    | _compare_recipes
+    | _select_recipes
+    | _combine_recipes
+    | _notifier_recipes
+    | _gate_recipes
+    | _higher_order_recipes
+    | _time_recipes
+    | _recover_recipes
+    | _async_recipes
+)
 
 __all__ = [
     "OPERATOR_RECIPES",
