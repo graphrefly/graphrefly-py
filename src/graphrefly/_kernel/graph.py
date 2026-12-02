@@ -434,14 +434,37 @@ def _resolve(node: _Node, msgs: Array) -> Array:
 
 
 def copy_data(value: object) -> object:
-    """The kernel's own copy of a recipe (R-node@4): dicts and lists are copied all the way
-    down; anything else is kept as it is, as it is not JSON and no capture takes it."""
+    """The kernel's own copy of a recipe (R-node@4): dicts, lists and tuples are copied all
+    the way down, shared and cyclic parts as they are shared; anything else is kept as it
+    is, as it is not JSON and no capture takes it. A recipe nested too deep to copy is kept
+    as it was given rather than failing the request."""
 
-    if isinstance(value, dict):
-        return {key: copy_data(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [copy_data(item) for item in value]
-    return value
+    memo: dict[int, object] = {}
+
+    def copy(item: object) -> object:
+        kind = type(item)
+        if kind not in (dict, list, tuple):
+            return item
+        key = id(item)
+        if key in memo:
+            return memo[key]
+        if kind is dict:
+            out: dict[object, object] = {}
+            memo[key] = out
+            for k, v in item.items():  # type: ignore[attr-defined]
+                out[k] = copy(v)
+            return out
+        if kind is list:
+            items: list[object] = []
+            memo[key] = items
+            items.extend(copy(v) for v in item)  # type: ignore[attr-defined]
+            return items
+        return tuple(copy(v) for v in item)  # type: ignore[attr-defined]
+
+    try:
+        return copy(value)
+    except RecursionError:
+        return value
 
 
 def error_payload(error: BaseException) -> object:
@@ -482,6 +505,9 @@ class Graph:
         self._serial = 0
         # The node whose function is running; runs never nest.
         self._running: _Node | None = None
+        # Every name a seed has given a first lifetime: only through one of these can a node
+        # depend on another before that one exists (R-request-order@7).
+        self._seed_named: set[str] = set()
         # While a batch body runs: what it staged per node, and the requests it made.
         self._staging: dict[_Node, _Staged] | None = None
         self._batch_requests: list[Callable[[], None]] | None = None
@@ -522,12 +548,15 @@ class Graph:
             self._node_of(dep_id)
         # Nothing depends on a node that does not exist yet, except through a seed that named
         # it; its dependencies, and those its own seed gives its first lifetime, may not
-        # depend on it (R-request-order@7). A seed may name nodes made later.
-        for dep_id in [*dep_ids, *(() if seed is None or seed.deps is None else seed.deps)]:
-            if dep_id == node_id or (
-                dep_id in self._nodes and self._depends_on(self._nodes[dep_id], node_id)
-            ):
-                raise KernelError(f"node: {node_id} would depend on itself through {dep_id}")
+        # depend on it (R-request-order@7). A seed may name nodes made later. Only a name a
+        # seed already gave can close such a cycle, so the walk runs only for one.
+        seed_deps = [] if seed is None or seed.deps is None else list(seed.deps)
+        if node_id in seed_deps:
+            raise KernelError(f"node: {node_id} would depend on itself through {node_id}")
+        if node_id in self._seed_named:
+            for dep_id in [*dep_ids, *seed_deps]:
+                if dep_id in self._nodes and self._depends_on(self._nodes[dep_id], node_id):
+                    raise KernelError(f"node: {node_id} would depend on itself through {dep_id}")
         for name, policy in (("complete", complete), ("error", error), ("invalidate", invalidate)):
             if policy not in ("auto", "manual"):
                 raise KernelError(f"{name} policy must be 'auto' or 'manual', not {policy!r}")
@@ -541,6 +570,7 @@ class Graph:
         node = _Node(node_id, dep_ids, fn, complete, error, invalidate, values, bool(quiet))
         node.setup = setup
         node.recipe = copy_data(recipe)
+        self._seed_named.update(seed_deps)
         if seed is not None:
             node.ended = seed.ended
             node.private_state = seed.state
@@ -618,9 +648,16 @@ class Graph:
 
         queue = self._queue
         serial = self._serial
-        slots = [i for i, q in enumerate(queue) if q.by is not None and q.asked_in == serial]
+        # What the request that just ended asked for sits at the tail of the queue.
+        slots: list[int] = []
+        index = len(queue) - 1
+        while index >= 0 and queue[index].asked_in == serial:
+            if queue[index].by is not None:
+                slots.append(index)
+            index -= 1
         if len(slots) < 2:
             return
+        slots.reverse()
         ordered = sorted((queue[i] for i in slots), key=lambda q: q.by.created)  # type: ignore[union-attr]
         for i, queued in zip(slots, ordered, strict=True):
             queue[i] = queued

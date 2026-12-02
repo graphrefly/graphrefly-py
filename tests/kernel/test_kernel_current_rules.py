@@ -931,3 +931,70 @@ def test_c59_a_rewire_or_replace_onto_it_is_refused() -> None:
     assert deps_of(g, "Z") == ("a",) and g.get("Z").active and not g.get("X").active
     g.set("a", 4)
     assert sink.arrays[-1] == (("PENDING",), (DATA, 4))
+
+
+# ---- the kernel review's findings ------------------------------------------------------------
+
+
+def test_creating_a_chain_walks_no_upstream_unless_a_seed_named_the_node(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    walks: list[str] = []
+    real = Graph._depends_on
+
+    def counted(self: Graph, start: Any, target: str) -> bool:
+        walks.append(target)
+        return real(self, start, target)
+
+    monkeypatch.setattr(Graph, "_depends_on", counted)
+    g = Graph()
+    g.state("n0", 0)
+    for i in range(1, 200):
+        g.node(f"n{i}", [f"n{i - 1}"], echo)
+    assert walks == []
+    g.node("X", ["n0"], echo, seed=Seed(deps=["L"]))
+    with pytest.raises(KernelError):
+        g.node("L", ["X"], echo)  # named by X's seed: walked, and refused
+    assert walks
+
+
+def test_only_the_tail_the_last_request_queued_is_reordered() -> None:
+    g = Graph()
+    g.state("s", 0)
+    order: list[int] = []
+    for i in range(3):
+        g.state(f"t{i}", 0)
+    seen_by: dict[str, int] = {}
+
+    def make(i: int) -> Any:
+        def fn(ctx: Ctx) -> None:
+            if ctx.deps[0].value == 1 and not seen_by.get(f"f{i}"):
+                seen_by[f"f{i}"] = 1
+                g.set(f"t{i}", 1)
+
+        return fn
+
+    for i in (2, 1, 0):  # created in reverse, so creation order differs from run order
+        g.node(f"f{i}", ["s"], make(i))
+    for i in range(3):
+        g.subscribe(
+            f"k{i}", f"t{i}", lambda a, i=i: order.append(i) if a[-1] == (DATA, 1) else None
+        )
+    for i in range(3):
+        g.subscribe(f"q{i}", f"f{i}")
+    g.set("s", 1)
+    assert order == [2, 1, 0]  # the creation order of the nodes that asked
+
+
+def test_a_cyclic_or_tuple_recipe_is_kept_and_copied_safely() -> None:
+    g = Graph()
+    g.state("a", 1)
+    cyclic: dict[str, Any] = {}
+    cyclic["self"] = cyclic
+    g.node("p", ["a"], echo, recipe={"ref": "r", "config": cyclic})
+    copied = g.definition("p").recipe
+    assert copied["config"]["self"] is copied["config"]
+    inner = [1]
+    g.node("q", ["a"], echo, recipe={"ref": "r", "config": (inner,)})
+    inner.append(2)
+    assert g.definition("q").recipe == {"ref": "r", "config": ([1],)}
