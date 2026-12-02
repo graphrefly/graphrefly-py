@@ -1542,7 +1542,7 @@ def _reject_awaitable(value: object) -> None:
 
 
 def _reject_async_callable(callback: Callable[..., object]) -> None:
-    call = getattr(callback, "__call__", None)  # noqa: B004 - an object's async __call__
+    call = getattr(type(callback), "__call__", None)  # noqa: B004 - an object's async __call__
     if iscoroutinefunction(callback) or iscoroutinefunction(call):
         msg = "async callbacks are deferred to a later adapter slice"
         raise GraphReflyRuntimeError(msg)

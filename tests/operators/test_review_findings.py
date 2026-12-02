@@ -130,3 +130,79 @@ def test_a_predicate_or_equality_of_no_value_is_the_operators_error(operator: st
     if operator == "last":
         a.complete()
     assert any(m[0] == "ERROR" for m in seen), seen
+
+
+# ---- the last review's findings and the advisor's notes ---------------------------------------
+
+
+def test_a_tuple_in_a_cycle_shares_nothing_mutable_with_its_input() -> None:
+    import sys
+
+    from graphrefly._kernel.graph import copy_data
+
+    inner: list[Any] = []
+    t = (inner,)
+    inner.append(t)
+    for start in (t, [t], inner):
+        c = copy_data(start)
+        assert c is not start
+    copied_t = copy_data(t)
+    assert isinstance(copied_t, tuple) and copied_t[0] is not inner
+    assert copied_t[0][0] is copied_t  # the cycle's shape is kept
+    inner.append("changed")
+    assert len(copied_t[0]) == 1
+
+    def near(depth: int) -> object:
+        return near(depth - 1) if depth > 0 else copy_data({"k": [1]})
+
+    assert near(sys.getrecursionlimit() - 40) == {"k": [1]}
+
+
+def test_pausable_of_refuses_a_two_input_node_over_a_state() -> None:
+    from graphrefly import pausable_of
+
+    g = Graph()
+    a = g.state(1, name="a")
+    s = g.state(2, name="s")
+    op.with_latest_from(g, a, [s], name="wlf")
+    with pytest.raises(GraphReflyValueError, match="not a pausable"):
+        pausable_of(g, "wlf")
+
+
+def test_a_class_is_no_async_callback() -> None:
+    class Make:
+        async def __call__(self, value: int) -> int:
+            return value
+
+    g = Graph()
+    a = g.state(1, name="a")
+    op.map(g, a, Make)  # calling the class constructs an object: synchronous
+    g.derived([a], Make)
+
+
+def test_a_huge_max_ms_does_not_overflow() -> None:
+    from graphrefly import RetryPolicy
+
+    assert RetryPolicy(max_attempts=3, initial_ms=0, max_ms=10**400).delay_after(1) == 0.0
+    assert RetryPolicy(max_attempts=3, initial_ms=100, max_ms=10**400).delay_after(2) == 100
+
+
+class _NoTruth:
+    def __bool__(self) -> bool:
+        raise ValueError("no truth value")
+
+
+@pytest.mark.parametrize("equal", ["raises", "no truth"])
+def test_an_equality_that_raises_or_has_no_truth_value_ends_with_error(equal: str) -> None:
+    def raising(_a: object, _b: object) -> bool:
+        raise ValueError("cannot compare")
+
+    g = Graph()
+    a = g.state(1, name="a")
+    node = op.distinct_until_changed(
+        g, a, raising if equal == "raises" else (lambda _a, _b: _NoTruth())
+    )
+    seen: list[Any] = []
+    node.subscribe(seen.extend)
+    a.set(2)
+    assert any(m[0] == "ERROR" for m in seen)

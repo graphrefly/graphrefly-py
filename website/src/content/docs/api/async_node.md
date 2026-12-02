@@ -9,7 +9,7 @@ description: "Create a value-level async compute node over declared dependencies
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_async.py:825`
+**Source:** `src/graphrefly/_async.py:832`
 
 ## Signature
 

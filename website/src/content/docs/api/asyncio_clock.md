@@ -9,7 +9,7 @@ description: "A :class:`Clock` over the running asyncio loop, whose callbacks ru
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_clock.py:94`
+**Source:** `src/graphrefly/_clock.py:96`
 
 ## Signature
 

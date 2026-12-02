@@ -9,7 +9,7 @@ description: "Send the first DATA, or the first for which ``p`` holds, and compl
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_select.py:198`
+**Source:** `src/graphrefly/operators/_select.py:199`
 
 ## Signature
 

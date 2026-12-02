@@ -9,7 +9,7 @@ description: "The registry entry that restores ``latest_async`` with its jobs on
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_async.py:264`
+**Source:** `src/graphrefly/operators/_async.py:269`
 
 ## Signature
 

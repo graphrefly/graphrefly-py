@@ -31,7 +31,7 @@ def check_callable(
     if not callable(callback):
         msg = f"{where}: its callback is a function"
         raise GraphReflyValueError(msg)
-    call = getattr(callback, "__call__", None)  # noqa: B004 - an object's async __call__
+    call = getattr(type(callback), "__call__", None)  # noqa: B004 - an object's async __call__
     if not may_be_async and any(
         iscoroutinefunction(f) or isasyncgenfunction(f) for f in (callback, call)
     ):

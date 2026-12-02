@@ -9,7 +9,7 @@ description: "Send DATA while ``p`` holds and complete at the first for which it
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_select.py:177`
+**Source:** `src/graphrefly/operators/_select.py:178`
 
 ## Signature
 

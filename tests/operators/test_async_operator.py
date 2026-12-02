@@ -234,3 +234,33 @@ def test_a_lost_job_ends_latest_async_with_error() -> None:
     runner.coroutines[0].close()
     assert not g.closed
     assert ("ERROR", "the async job was closed before it finished") in seen
+
+
+def test_a_stale_or_late_lost_job_sends_nothing() -> None:
+    class _Pending:
+        def __await__(self) -> Any:
+            while True:
+                yield
+
+    class _Held:
+        def __init__(self) -> None:
+            self.coroutines: list[Any] = []
+
+        def spawn(self, job: Any) -> object:
+            coroutine = job()
+            coroutine.send(None)
+            self.coroutines.append(coroutine)
+            return object()
+
+    runner = _Held()
+    g = Graph()
+    s = g.state(1, name="s")
+    x = op.latest_async(g, s, lambda value, signal: _Pending(), runner=runner, name="x")
+    seen: list[Message[Any]] = []
+    x.subscribe(seen.extend)
+    s.set(2)  # job 1 is stale now
+    runner.coroutines[0].close()
+    assert not any(m[0] == "ERROR" for m in seen)
+    s.error("ended")  # the operator ends; job 2 is lost after that
+    runner.coroutines[1].close()
+    assert [m for m in seen if m[0] == "ERROR"] == [("ERROR", "ended")]

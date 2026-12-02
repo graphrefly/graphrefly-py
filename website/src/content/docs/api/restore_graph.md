@@ -9,7 +9,7 @@ description: "Build a new graph from ``checkpoint`` (R-checkpoint); no callback 
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_facade.py:1400`
+**Source:** `src/graphrefly/_facade.py:1417`
 
 ## Signature
 

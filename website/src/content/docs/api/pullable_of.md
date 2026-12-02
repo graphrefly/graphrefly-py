@@ -9,7 +9,7 @@ description: "The handle of the holder ``name``, after a restore."
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_modules.py:368`
+**Source:** `src/graphrefly/_modules.py:378`
 
 ## Signature
 

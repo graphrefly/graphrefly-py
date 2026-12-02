@@ -9,7 +9,7 @@ description: "Call ``f(value, signal)`` for the latest DATA of ``src`` and send 
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_async.py:232`
+**Source:** `src/graphrefly/operators/_async.py:237`
 
 ## Signature
 

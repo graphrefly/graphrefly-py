@@ -77,7 +77,11 @@ def distinct_until_changed(
 ) -> Node[Any]:
     """Send a DATA only when it differs from the last DATA sent, each in the array it came
     in; the first passes (O-distinctUntilChanged). Two values are the same when
-    ``equal(last_sent, candidate)`` holds or, without ``equal``, when they are ``==``.
+    ``equal(last_sent, candidate)`` holds or, without ``equal``, when they are ``==``
+    (graphrefly-py:D33): so 1, 1.0 and True are the same value, equal lists are the same
+    value, and a NaN is never the same as itself; give ``equal=`` for another reading. An
+    equality that raises, returns SENTINEL or returns what has no truth value ends the
+    operator with ERROR (D34).
 
     Without ``equal`` it is always restorable; with one, when ``recipe`` builds it."""
 

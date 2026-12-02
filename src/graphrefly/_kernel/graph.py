@@ -435,52 +435,58 @@ def _resolve(node: _Node, msgs: Array) -> Array:
 
 def copy_data(value: object) -> object:
     """The kernel's own copy of a recipe (R-node@4): dicts, lists and tuples (subclasses as
-    their plain kind) are copied all the way down, without recursion, shared and cyclic parts
-    as they are shared; anything else is kept as it is, as it is not JSON and no capture
-    takes it. A tuple reached again inside itself is kept as given."""
+    their plain kind) are copied all the way down, shared and cyclic parts as they are
+    shared, so the copy shares no mutable part with what it was given; anything else is kept
+    as it is, as it is not JSON and no capture takes it. It runs in one frame, at any depth:
+    the lists and dicts are made first, then the tuples from what they hold, then the lists
+    and dicts are filled."""
 
     containers = (dict, list, tuple)
     if not isinstance(value, containers):
         return value
-    memo: dict[int, object] = {}
-    open_: set[int] = set()
-    stack: list[tuple[object, bool]] = [(value, False)]
-
-    def copied(item: object) -> object:
-        return memo.get(id(item), item) if isinstance(item, containers) else item
-
+    memo: dict[int, Any] = {}
+    found: list[Any] = []
+    tuples: list[tuple[Any, ...]] = []
+    seen: set[int] = set()
+    stack: list[Any] = [value]
     while stack:
-        item, finish = stack.pop()
-        key = id(item)
-        if not finish:
-            if key in memo or key in open_:
-                continue
-            open_.add(key)
-            if isinstance(item, dict):
-                memo[key] = {}
-            elif isinstance(item, list):
-                memo[key] = []
-            stack.append((item, True))
-            children: Iterable[object] = item.values() if isinstance(item, dict) else item  # type: ignore[assignment]
-            for child in children:
-                if (
-                    isinstance(child, containers)
-                    and id(child) not in memo
-                    and id(child) not in open_
-                ):
-                    stack.append((child, False))
+        item = stack.pop()
+        if id(item) in seen:
             continue
+        seen.add(id(item))
+        found.append(item)
         if isinstance(item, dict):
-            target = memo[key]
-            assert isinstance(target, dict)
-            target.update((k, copied(v)) for k, v in item.items())
+            memo[id(item)] = {}
+            children = list(item.values())
         elif isinstance(item, list):
-            target_list = memo[key]
-            assert isinstance(target_list, list)
-            target_list.extend(copied(v) for v in item)
+            memo[id(item)] = []
+            children = item
         else:
-            memo[key] = tuple(copied(v) for v in item)  # type: ignore[attr-defined]
-        open_.discard(key)
+            tuples.append(item)
+            children = list(item)
+        stack.extend([c for c in children if isinstance(c, containers) and id(c) not in seen])
+    # A tuple's copy is made once the copies of the tuples inside it exist; a cycle reaches
+    # back to a tuple only through a list or dict, which exists already.
+    for first in tuples:
+        pending: list[tuple[Any, bool]] = [(first, False)]
+        while pending:
+            item, ready = pending.pop()
+            if id(item) in memo:
+                continue
+            if not ready:
+                pending.append((item, True))
+                pending.extend(
+                    [(c, False) for c in item if isinstance(c, tuple) and id(c) not in memo]
+                )
+                continue
+            memo[id(item)] = tuple([memo[id(c)] if isinstance(c, containers) else c for c in item])
+    for item in found:
+        if isinstance(item, dict):
+            memo[id(item)].update(
+                [(k, memo[id(v)] if isinstance(v, containers) else v) for k, v in item.items()]
+            )
+        elif isinstance(item, list):
+            memo[id(item)].extend([memo[id(v)] if isinstance(v, containers) else v for v in item])
     return memo[id(value)]
 
 

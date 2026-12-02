@@ -9,7 +9,7 @@ description: "Drop the first ``n`` DATA and send the rest, each in the array it 
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_select.py:167`
+**Source:** `src/graphrefly/operators/_select.py:168`
 
 ## Signature
 
