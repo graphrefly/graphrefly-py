@@ -284,7 +284,11 @@ def test_two_adapters_cannot_each_give_the_graphs_runner(tmp_path: Path) -> None
 
     (tmp_path / "a.py").write_text("RUNNER = object()\nBUILD = {}\n")
     (tmp_path / "b.py").write_text("RUNNER = object()\nBUILD = {}\n")
-    with pytest.raises(RuntimeError, match="RUNNER"):
-        ot._load_adapters(tmp_path)
-    (tmp_path / "b.py").write_text("BUILD = {}\n")
-    assert ot._load_adapters(tmp_path)[3] is not None
+    try:
+        with pytest.raises(RuntimeError, match=r"a\.py and b\.py each give a RUNNER"):
+            ot._load_adapters(tmp_path)
+        (tmp_path / "b.py").write_text("BUILD = {}\n")
+        assert ot._load_adapters(tmp_path)[3] is not None
+    finally:  # the loader registers what it loads; leave none of these behind
+        for name in ("trace_ops.a", "trace_ops.b"):
+            sys.modules.pop(name, None)

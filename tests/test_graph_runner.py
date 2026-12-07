@@ -174,6 +174,25 @@ def test_a_closed_graph_says_so_before_it_says_it_has_no_runner() -> None:
             build()
 
 
+def test_another_thread_is_refused_before_the_missing_runner() -> None:
+    g = Graph()
+    s = g.state(3, name="s")
+    errors: list[BaseException] = []
+
+    def target() -> None:
+        try:
+            op.latest_async(g, s, _f)
+        except BaseException as error:
+            errors.append(error)
+
+    thread = Thread(target=target)
+    thread.start()
+    thread.join(timeout=5)
+    assert len(errors) == 1
+    assert isinstance(errors[0], GraphReflyRuntimeError)
+    assert "thread" in str(errors[0]) and "runner" not in str(errors[0])
+
+
 def test_no_node_takes_a_runner_of_its_own() -> None:
     runner = _Eager()
     g = Graph(runner=runner)

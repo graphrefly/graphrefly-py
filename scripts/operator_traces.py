@@ -449,6 +449,7 @@ def _load_adapters(
     steps: dict[str, Any] = {}
     restore: dict[str, Any] = {}
     runner: Any = None
+    runner_from = ""
     folder = folder or Path(__file__).resolve().parent / "trace_ops"
     for path in sorted(folder.glob("*.py")):
         if path.name.startswith("_"):
@@ -462,10 +463,10 @@ def _load_adapters(
         steps.update(getattr(module, "STEPS", {}))
         restore.update(getattr(module, "RESTORE", {}))
         if hasattr(module, "RUNNER"):
-            if runner is not None and module.RUNNER is not runner:
-                msg = f"{path.name} gives a second RUNNER; a trace's graphs have one runner"
+            if runner_from:
+                msg = f"{runner_from} and {path.name} each give a RUNNER; a graph has one runner"
                 raise RuntimeError(msg)
-            runner = module.RUNNER
+            runner, runner_from = module.RUNNER, path.name
     return builds, steps, restore, runner
 
 

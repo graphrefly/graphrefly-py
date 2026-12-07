@@ -965,7 +965,9 @@ def _validate_runner(runner: AsyncRunner) -> None:
 
 def _runner_of(where: str, graph: Graph) -> tuple[AsyncRunner, GraphReentryQueue | None]:
     """The graph's runner for a node built now, and the graph's reentry queue when the
-    runner was given as queued; a graph without a runner refuses the node (graphrefly-py:D36)."""
+    runner was given as queued. A closed graph or a call from another thread is refused
+    first, as by any request; then a graph without a runner refuses the node
+    (graphrefly-py:D36)."""
 
     graph._check_thread()
     runner = graph._runner
