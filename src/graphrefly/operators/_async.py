@@ -116,7 +116,7 @@ def _close_unstarted(result: object) -> None:
 def _latest_async(
     graph: Graph, f: Callable[[Any, Signal], Any]
 ) -> tuple[Callable[[Ctx], None], Callable[[Ctx], None]]:
-    runner, queue = _runner_of("latest_async", graph)
+    runner = _runner_of("latest_async", graph)
     current: dict[Signal, _Job] = {}  # lifetime signal -> the job that may publish
 
     def report(error: Exception) -> None:
@@ -177,7 +177,7 @@ def _latest_async(
             return go
 
         publisher = _Publisher(ctx, lifetime, publish)
-        stop = _start_async(graph, cast("_k.Ctx", publisher), runner, queue, body)
+        stop = _start_async(graph, cast("_k.Ctx", publisher), runner, body)
         if stop is None:
             _close_unstarted(result)
         elif current.get(lifetime) is job:

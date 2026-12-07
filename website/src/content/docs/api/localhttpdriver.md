@@ -9,7 +9,7 @@ description: "Host-owned one-shot HTTP driver used by `from_http`."
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_http.py:114`
+**Source:** `src/graphrefly/_http.py:113`
 
 ## Description
 
@@ -25,4 +25,4 @@ request(request: HttpRequest) -> Awaitable[HttpResponse]
 
 Start one HTTP request and resolve to an `HttpResponse`.
 
-Source: `src/graphrefly/_http.py:117`
+Source: `src/graphrefly/_http.py:116`

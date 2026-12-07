@@ -351,19 +351,77 @@ def test_one_queued_runner_serves_two_graphs_each_with_its_own_queue() -> None:
     assert _data(seen_b) == [7]
 
 
-def test_a_node_built_after_the_queue_closed_uses_the_graphs_new_queue() -> None:
+def test_closing_the_queue_cancels_what_is_under_way_and_later_activations_use_the_new_one() -> (
+    None
+):
+    """A node takes the graph's queue at each activation, not when it is built: a node built
+    before the host closed the queue works again on the queue the graph has then."""
+
     runner = _Threaded()
     g = Graph(runner=graphrefly.queued_runner(runner))
     old = from_awaitable(g, _seven, name="old")
-    first = g.reentry_queue()
-    first.close()
     seen: list[Message[Any]] = []
     with old.subscribe(seen.extend):
-        pass  # its queue is closed: it starts no job
-    assert runner.threads == []
+        runner.join()
+        first = g.reentry_queue()
+        assert first.pending_count == 1
+        first.close()  # the result that waited is dropped
+        assert g.reentry_queue() is not first
+        assert g.reentry_queue().drain() == 0
+    assert _data(seen) == []
+    with old.subscribe(seen.extend):  # a new activation, on the graph's new queue
+        runner.join()
+        assert g.reentry_queue().drain() == 1
+    assert _data(seen) == [7]
     new = from_awaitable(g, _seven, name="new")
     with new.subscribe(seen.extend):
         runner.join()
-        assert g.reentry_queue() is not first
         assert g.reentry_queue().drain() == 1
-    assert _data(seen) == [7]
+    assert _data(seen) == [7, 7]
+
+
+def test_a_latest_async_goes_on_after_the_queue_was_closed_under_it() -> None:
+    """Each job is started on the graph's queue of that moment: after a close the next input's
+    job publishes, and the source's COMPLETE still completes the operator."""
+
+    async def slow(value: int) -> int:
+        await asyncio.sleep(0)
+        return value * 10
+
+    runner = _Threaded()
+    g = Graph(runner=graphrefly.queued_runner(runner))
+    s = g.state(1, name="s")
+    x = op.latest_async(g, s, lambda value, _signal: slow(value), name="x")
+    seen: list[Message[Any]] = []
+    with x.subscribe(seen.extend):
+        runner.join()
+        g.reentry_queue().close()  # the job for 1 is lost with the queue
+        s.set(2)
+        s.complete()
+        runner.join()
+        assert runner.errors == []
+        assert g.reentry_queue().drain() == 1
+    assert _data(seen) == [20]
+    assert seen[-1] == ("COMPLETE",)
+
+
+def test_a_restored_latest_async_goes_on_after_the_queue_was_closed() -> None:
+    checkpoint, registry = _saved_latest_async(_Eager())
+
+    async def slow(value: int) -> int:
+        await asyncio.sleep(0)
+        return value * 10
+
+    registry["f"] = lambda _config, _at: lambda value, _signal: slow(value)
+    runner = _Threaded()
+    restored = restore_graph(checkpoint, registry=registry, runner=graphrefly.queued_runner(runner))
+    restored.reentry_queue().close()
+    x = restored.find("x")
+    s = restored.find("s")
+    assert x is not None and s is not None
+    seen: list[Message[Any]] = []
+    with x.subscribe(seen.extend):
+        s.set(4)  # type: ignore[attr-defined]
+        runner.join()
+        assert restored.reentry_queue().drain() >= 1
+    assert _data(seen)[-1] == 40

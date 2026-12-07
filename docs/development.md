@@ -110,8 +110,9 @@ the root commit and this package's commit, so it refuses while either has uncomm
   their own, and a graph without one refuses such a node when it is built. `restore_graph`
   takes `clock` and `runner` again; a checkpoint holds neither. A runner whose jobs finish
   on another thread is given as `queued_runner(runner)`: the graph queues their results and
-  the host applies them with `graph.reentry_queue().drain()` on the graph's thread
-  (graphrefly-py:D36, graphrefly:D832).
+  the host applies them with `graph.reentry_queue().drain()` on the graph's thread. A node
+  takes the graph's queue at each job, so closing the queue cancels what is under way and
+  later jobs run on the graph's new one (graphrefly-py:D36, graphrefly:D832).
 - `graphrefly.operators` (graphrefly-py:D30) holds the 38 operators of the root's operator
   contracts ([operators/README.md](https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)),
   `derived` being `Graph.derived`. `scripts/operator_traces.py` runs the root's canonical traces

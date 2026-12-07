@@ -9,7 +9,7 @@ description: "Return a convenience runner for a caller-owned Trio nursery."
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_async.py:918`
+**Source:** `src/graphrefly/_async.py:925`
 
 ## Signature
 

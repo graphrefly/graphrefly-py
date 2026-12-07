@@ -1158,7 +1158,9 @@ class Graph:
         """Return this graph's owner-thread async re-entry queue.
 
         A graph given ``queued_runner(runner)`` puts its jobs' results here, and the host
-        applies them with ``drain()`` on the graph's thread (graphrefly-py:D36).
+        applies them with ``drain()`` on the graph's thread (graphrefly-py:D36). Closing it
+        cancels the jobs under way and drops the results that wait; the graph then has a new
+        queue, which the next job of any of its async nodes uses.
         """
 
         from graphrefly._async import _GRAPH_REENTRY_QUEUE_TOKEN, GraphReentryQueue

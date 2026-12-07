@@ -9,7 +9,7 @@ description: "Create a source from a fresh async iterable produced on each activ
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_async.py:780`
+**Source:** `src/graphrefly/_async.py:787`
 
 ## Signature
 

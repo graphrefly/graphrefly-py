@@ -204,7 +204,9 @@ reentry_queue() -> GraphReentryQueue
 Return this graph's owner-thread async re-entry queue.
 
 A graph given ``queued_runner(runner)`` puts its jobs' results here, and the host
-applies them with ``drain()`` on the graph's thread (graphrefly-py:D36).
+applies them with ``drain()`` on the graph's thread (graphrefly-py:D36). Closing it
+cancels the jobs under way and drops the results that wait; the graph then has a new
+queue, which the next job of any of its async nodes uses.
 
 Source: `src/graphrefly/_facade.py:1157`
 
@@ -216,4 +218,4 @@ checkpoint() -> GraphCheckpoint
 
 Capture this graph at a wave boundary as strict JSON (R-checkpoint).
 
-Source: `src/graphrefly/_facade.py:1175`
+Source: `src/graphrefly/_facade.py:1177`

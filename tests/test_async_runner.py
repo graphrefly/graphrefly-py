@@ -424,7 +424,11 @@ def test_reentry_queue_drain_rejects_non_owner_thread():
     assert queue.drain() == 0
 
 
-def test_reentry_queue_closed_after_node_construction_does_not_spawn_on_activation():
+def test_reentry_queue_closed_after_node_construction_activates_on_the_graphs_new_queue():
+    """A node takes the graph's queue at each activation (graphrefly-py:D36): closing the
+    queue cancels what was under way, and a later activation runs on the queue the graph
+    has then."""
+
     runner = ThreadedRunner()
     graph = Graph(runner=queued_runner(runner))
     queue = graph.reentry_queue()
@@ -437,11 +441,12 @@ def test_reentry_queue_closed_after_node_construction_does_not_spawn_on_activati
     queue.close()
 
     with node.subscribe(seen.extend):
-        pass
+        runner.join()
+        assert queue.pending_count == 0  # the closed queue takes nothing
+        assert graph.reentry_queue() is not queue
+        assert graph.reentry_queue().drain() == 1
+        assert node.cache() == 1
 
-    assert runner.tasks == []
-    assert queue.pending_count == 0
-    assert not node.has_value
     assert not any(msg[0] == "ERROR" for msg in seen)
 
 

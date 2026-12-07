@@ -9,7 +9,7 @@ description: "Streaming driver event carrying a bytes chunk."
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_http.py:73`
+**Source:** `src/graphrefly/_http.py:72`
 
 ## Signature
 

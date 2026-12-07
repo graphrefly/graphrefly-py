@@ -9,7 +9,7 @@ description: "HTTP response head material for streaming source drivers."
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_http.py:57`
+**Source:** `src/graphrefly/_http.py:56`
 
 ## Signature
 

@@ -9,7 +9,7 @@ description: "Host-owned streaming HTTP driver used by `from_sse`."
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_http.py:122`
+**Source:** `src/graphrefly/_http.py:121`
 
 ## Description
 
@@ -25,4 +25,4 @@ stream(request: HttpRequest) -> AsyncIterable[HttpStreamDriverEvent]
 
 Start one HTTP stream and yield normalized stream events.
 
-Source: `src/graphrefly/_http.py:125`
+Source: `src/graphrefly/_http.py:124`

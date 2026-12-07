@@ -11,7 +11,6 @@ from typing import Literal, Protocol, cast
 from graphrefly._async import (
     AsyncJobFactory,
     AsyncRunner,
-    GraphReentryQueue,
     _AsyncCompletionGate,
     _AsyncJob,
     _close_async_stream,
@@ -141,7 +140,7 @@ def from_http(
     """
 
     request = _normalize_http_request(request_or_url)
-    runner, reentry_queue = _network_source_args(
+    runner = _network_source_args(
         "from_http", graph, driver, driver_method="request", driver_name="LocalHttpDriver"
     )
     assert driver is not None
@@ -168,7 +167,7 @@ def from_http(
         "Node[HttpResponse]",
         graph._source(
             graph._module_name(name, "fromHttp"),
-            lambda ctx: _start_async(graph, ctx, runner, reentry_queue, body),
+            lambda ctx: _start_async(graph, ctx, runner, body),
         ),
     )
 
@@ -187,7 +186,7 @@ def from_sse(
     """
 
     request = _sse_request_to_http_stream_request(_normalize_http_request(request_or_url))
-    runner, reentry_queue = _network_source_args(
+    runner = _network_source_args(
         "from_sse",
         graph,
         stream_driver,
@@ -273,7 +272,7 @@ def from_sse(
         "Node[SseEvent]",
         graph._source(
             graph._module_name(name, "fromSse"),
-            lambda ctx: _start_async(graph, ctx, runner, reentry_queue, body),
+            lambda ctx: _start_async(graph, ctx, runner, body),
         ),
     )
 
@@ -404,7 +403,7 @@ def _network_source_args(
     *,
     driver_method: str,
     driver_name: str,
-) -> tuple[AsyncRunner, GraphReentryQueue | None]:
+) -> AsyncRunner:
     graph._check_thread()
     if driver is None:
         raise GraphReflyValueError(f"{driver_name} is required")

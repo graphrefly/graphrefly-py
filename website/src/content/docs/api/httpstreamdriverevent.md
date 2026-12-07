@@ -9,7 +9,7 @@ description: "Generated API reference for graphrefly.HttpStreamDriverEvent."
 
 **Kind:** type alias
 
-**Source:** `src/graphrefly/_http.py:109`
+**Source:** `src/graphrefly/_http.py:108`
 
 ## Type
 
