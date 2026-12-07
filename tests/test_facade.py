@@ -118,6 +118,7 @@ def test_package_surface_is_the_d4_api() -> None:
         "asyncio_runner",
         "trio_runner",
         "anyio_runner",
+        "queued_runner",
         "GraphReentryQueue",
         "from_http",
         "from_sse",

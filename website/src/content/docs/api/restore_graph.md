@@ -9,12 +9,12 @@ description: "Build a new graph from ``checkpoint`` (R-checkpoint); no callback 
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_facade.py:1417`
+**Source:** `src/graphrefly/_facade.py:1430`
 
 ## Signature
 
 ```python
-restore_graph(checkpoint: GraphCheckpoint, *, registry: Mapping[str, RecipeFactory], report: Callable[[HostReport], object] | None = None, clock: Clock | None = None, require_recipe: bool = False)
+restore_graph(checkpoint: GraphCheckpoint, *, registry: Mapping[str, RecipeFactory], report: Callable[[HostReport], object] | None = None, clock: Clock | None = None, runner: AsyncRunner | None = None, require_recipe: bool = False)
 ```
 
 ## Description
@@ -28,5 +28,6 @@ built with ``derived``, ``effect`` or ``producer`` and a recipe gets its value-l
 callback from the factory, with no setup, and the same sugar again. State
 nodes need no recipe. A checkpoint that holds a local-only node, names a recipe the
 registry lacks or is in another format is refused, naming the node and, for a missing
-recipe, its reference. A checkpoint does not hold the recipe requirement: pass
-``require_recipe`` to ask for it again, and ``clock`` for what waits.
+recipe, its reference. A checkpoint does not hold the recipe requirement, the clock or
+the runner: pass ``require_recipe`` to ask for it again, ``clock`` for what waits and
+``runner`` for the jobs of the async nodes (graphrefly-py:D36).

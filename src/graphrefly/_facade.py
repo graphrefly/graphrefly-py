@@ -28,7 +28,7 @@ from graphrefly.exceptions import (
 )
 
 if TYPE_CHECKING:
-    from graphrefly._async import GraphReentryQueue, _AsyncJob
+    from graphrefly._async import AsyncRunner, GraphReentryQueue, _AsyncJob
 
 
 T = TypeVar("T")
@@ -705,12 +705,20 @@ class Graph:
         *,
         report: Callable[[HostReport], object] | None = None,
         clock: Clock | None = None,
+        runner: AsyncRunner | None = None,
         require_recipe: bool = False,
     ) -> None:
-        """``clock`` gives what waits its time (graphrefly-py:D26); with ``require_recipe``
-        every computed node and replace must carry a recipe (R-node@4, graphrefly-py:D27)."""
+        """``clock`` gives what waits its time (graphrefly-py:D26) and ``runner`` runs the
+        jobs of the async nodes (graphrefly-py:D36): no node takes either of its own, and a
+        graph without one refuses a node that needs it when the node is built. A runner whose
+        jobs finish on another thread is given as ``queued_runner(runner)``. With
+        ``require_recipe`` every computed node and replace must carry a recipe (R-node@4,
+        graphrefly-py:D27)."""
 
         _reject_non_bool("require_recipe", require_recipe)
+        if runner is not None and not callable(getattr(runner, "spawn", None)):
+            msg = "AsyncRunner must provide spawn(job)"
+            raise GraphReflyValueError(msg)
         if isinstance(clock, AsyncioClock) and clock._thread != get_ident():
             msg = "the asyncio clock runs on another thread than the graph's"
             raise GraphReflyValueError(msg)
@@ -718,6 +726,7 @@ class Graph:
         self._lifetime = _GraphLifetime(self._owner_thread)
         self._report_to = report
         self._clock = clock
+        self._runner = runner
         self._require_recipe = require_recipe
         self._kernel = _k.Graph(report=self._on_report, require_recipe=require_recipe)
         self._nodes: dict[str, Node[Any]] = {}
@@ -1146,7 +1155,11 @@ class Graph:
         return subscription
 
     def reentry_queue(self) -> GraphReentryQueue:
-        """Return this graph's explicit owner-thread async re-entry queue."""
+        """Return this graph's owner-thread async re-entry queue.
+
+        A graph given ``queued_runner(runner)`` puts its jobs' results here, and the host
+        applies them with ``drain()`` on the graph's thread (graphrefly-py:D36).
+        """
 
         from graphrefly._async import _GRAPH_REENTRY_QUEUE_TOKEN, GraphReentryQueue
 
@@ -1420,6 +1433,7 @@ def restore_graph(
     registry: Mapping[str, RecipeFactory],
     report: Callable[[HostReport], object] | None = None,
     clock: Clock | None = None,
+    runner: AsyncRunner | None = None,
     require_recipe: bool = False,
 ) -> Graph:
     """Build a new graph from ``checkpoint`` (R-checkpoint); no callback runs.
@@ -1431,8 +1445,9 @@ def restore_graph(
     callback from the factory, with no setup, and the same sugar again. State
     nodes need no recipe. A checkpoint that holds a local-only node, names a recipe the
     registry lacks or is in another format is refused, naming the node and, for a missing
-    recipe, its reference. A checkpoint does not hold the recipe requirement: pass
-    ``require_recipe`` to ask for it again, and ``clock`` for what waits.
+    recipe, its reference. A checkpoint does not hold the recipe requirement, the clock or
+    the runner: pass ``require_recipe`` to ask for it again, ``clock`` for what waits and
+    ``runner`` for the jobs of the async nodes (graphrefly-py:D36).
     """
 
     if not isinstance(registry, Mapping):
@@ -1442,7 +1457,7 @@ def restore_graph(
         admitted = _checkpoint._admit(checkpoint)
     except _checkpoint.CheckpointError as error:
         raise GraphReflyRestoreError(str(error)) from error
-    graph = Graph(report=report, clock=clock, require_recipe=require_recipe)
+    graph = Graph(report=report, clock=clock, runner=runner, require_recipe=require_recipe)
 
     def build(
         ref: str, config: object, node_name: str

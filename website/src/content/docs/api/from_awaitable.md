@@ -9,12 +9,12 @@ description: "Create a source from a fresh awaitable produced on each activation
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_async.py:740`
+**Source:** `src/graphrefly/_async.py:734`
 
 ## Signature
 
 ```python
-from_awaitable(graph: Graph, runner: AsyncRunner, factory: Callable[[], Awaitable[T]], *, name: str | None = None)
+from_awaitable(graph: Graph, factory: Callable[[], Awaitable[T]], *, name: str | None = None)
 ```
 
 ## Description
@@ -24,4 +24,4 @@ Create a source from a fresh awaitable produced on each activation.
 Its default local name is ``fromAwaitable`` with a numeric suffix when occupied.
 
 It sends the awaited value and COMPLETE in one array, or ERROR. Its lifetime's
-close cancels the job.
+close cancels the job. The job runs on the graph's runner (``Graph(runner=...)``).

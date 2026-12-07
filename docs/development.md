@@ -105,13 +105,20 @@ the root commit and this package's commit, so it refuses while either has uncomm
 - `Graph(clock=...)` gives what waits its time: a `Clock` with `schedule(delay_ms, callback)`,
   `ManualClock` for tests or `asyncio_clock()` on the loop's thread. Only a restartable whose
   retry waits, and the time operators, need one (graphrefly-py:D26).
+- `Graph(runner=...)` gives the async nodes the runner of their jobs: `from_awaitable`,
+  `from_async_iter`, `async_node`, `from_http`, `from_sse` and `op.latest_async` take none of
+  their own, and a graph without one refuses such a node when it is built. `restore_graph`
+  takes `clock` and `runner` again; a checkpoint holds neither. A runner whose jobs finish
+  on another thread is given as `queued_runner(runner)`: the graph queues their results and
+  the host applies them with `graph.reentry_queue().drain()` on the graph's thread
+  (graphrefly-py:D36, graphrefly:D832).
 - `graphrefly.operators` (graphrefly-py:D30) holds the 38 operators of the root's operator
   contracts ([operators/README.md](https://github.com/graphrefly/graphrefly/blob/main/operators/README.md)),
   `derived` being `Graph.derived`. `scripts/operator_traces.py` runs the root's canonical traces
   against them, one adapter per family in `scripts/trace_ops`, and writes
-  `qualification/operator-traces/report.json`. A restored `latest_async` needs
-  `op.async_recipes(runner)` in the registry, and every `latest_async` of that restore
-  runs on that one runner (graphrefly-py:D31).
+  `qualification/operator-traces/report.json`. `OPERATOR_RECIPES` goes in
+  `restore_graph`'s registry as it is; a restored `latest_async` runs on the runner the
+  restore is given (graphrefly-py:D36).
 - The pause, history, demand and restart modules (`pausable`, `history`, `pullable`,
   `restartable`, graphrefly-py:D28) place ordinary nodes with recipes; `MODULE_RECIPES` goes
   in `restore_graph`'s registry and each `*_of` rebuilds a handle after a restore.
@@ -124,8 +131,8 @@ the root commit and this package's commit, so it refuses while either has uncomm
   facade (graphrefly-py:D2, D10).
 - `Graph.close()` / context managers release facade subscriptions (observers and
   retains included) and async work; they send no protocol message.
-- Async enters only through runners, sources and adapters; their results are later
-  waves on the graph owner thread (graphrefly:D477, D480).
+- Async enters only through the graph's runner, sources and adapters; their results are
+  later waves on the graph owner thread (graphrefly:D477, D480).
 
 ## Local and generated names
 

@@ -42,7 +42,7 @@ type _CancelScopeFactory = Callable[[], object]
 
 
 class AsyncRunner(Protocol):
-    """Framework-neutral async job runner supplied explicitly by the host."""
+    """Framework-neutral async job runner the host gives a graph: ``Graph(runner=...)``."""
 
     def spawn(self, job: AsyncJobFactory) -> object:
         """Schedule one async job in the caller-owned runtime."""
@@ -85,14 +85,6 @@ class GraphReentryQueue:
 
         with self._lock:
             return len(self._items)
-
-    def wrap_runner(self, runner: AsyncRunner) -> AsyncRunner:
-        """Return an AsyncRunner adapter whose completions are drained by this queue."""
-
-        self._check_owner_thread()
-        self._check_open()
-        _validate_runner(runner)
-        return _GraphReentryRunner(runner, self)
 
     def drain(self, max_items: int | None = None) -> int:
         """Drain queued private completions on the graph owner thread."""
@@ -235,10 +227,12 @@ class GraphReentryQueue:
             raise GraphReflyRuntimeError(msg)
 
 
-class _GraphReentryRunner:
-    def __init__(self, runner: AsyncRunner, queue: GraphReentryQueue) -> None:
+class _QueuedRunner:
+    """A runner said to finish its jobs on another thread: the graph it is given to queues
+    their results in its own reentry queue. It holds no graph and no queue."""
+
+    def __init__(self, runner: AsyncRunner) -> None:
         self._runner = runner
-        self._queue = queue
 
     def spawn(self, job: AsyncJobFactory) -> object:
         return self._runner.spawn(job)
@@ -739,7 +733,6 @@ def _settle_async_error(
 
 def from_awaitable[T](
     graph: Graph,
-    runner: AsyncRunner,
     factory: Callable[[], Awaitable[T]],
     *,
     name: str | None = None,
@@ -749,11 +742,10 @@ def from_awaitable[T](
     Its default local name is ``fromAwaitable`` with a numeric suffix when occupied.
 
     It sends the awaited value and COMPLETE in one array, or ERROR. Its lifetime's
-    close cancels the job.
+    close cancels the job. The job runs on the graph's runner (``Graph(runner=...)``).
     """
 
-    _validate_async_source_args(graph, runner, factory)
-    reentry_queue = _runner_reentry_queue(graph, runner)
+    runner, reentry_queue = _async_source_args("from_awaitable", graph, factory)
 
     def body(gate: _AsyncCompletionGate | _QueuedCompletionGate, job: _AsyncJob) -> AsyncJobFactory:
         async def run() -> None:
@@ -784,7 +776,6 @@ def from_awaitable[T](
 
 def from_async_iter[T](
     graph: Graph,
-    runner: AsyncRunner,
     factory: Callable[[], AsyncIterable[T]],
     *,
     name: str | None = None,
@@ -793,11 +784,11 @@ def from_async_iter[T](
 
     Its default local name is ``fromAsyncIter`` with a numeric suffix when occupied.
 
-    Each yielded value is one DATA array; the end is COMPLETE, a failure ERROR.
+    Each yielded value is one DATA array; the end is COMPLETE, a failure ERROR. The job
+    runs on the graph's runner (``Graph(runner=...)``).
     """
 
-    _validate_async_source_args(graph, runner, factory)
-    reentry_queue = _runner_reentry_queue(graph, runner)
+    runner, reentry_queue = _async_source_args("from_async_iter", graph, factory)
 
     def body(gate: _AsyncCompletionGate | _QueuedCompletionGate, job: _AsyncJob) -> AsyncJobFactory:
         async def run() -> None:
@@ -832,7 +823,6 @@ def from_async_iter[T](
 def async_node[T](
     graph: Graph,
     deps: Iterable[Node[Any]],
-    runner: AsyncRunner,
     callback: Callable[..., Awaitable[T]],
     *,
     name: str | None = None,
@@ -843,7 +833,8 @@ def async_node[T](
 
     Each run on new values (derived's gate) starts the callback; its result is a
     later wave. A completion of a superseded run is ignored (a generation fence), and
-    the lifetime's close cancels every run still going.
+    the lifetime's close cancels every run still going. The runs are jobs of the graph's
+    runner (``Graph(runner=...)``).
     """
 
     graph._check_thread()
@@ -852,8 +843,7 @@ def async_node[T](
     if not callable(callback):
         msg = "async_node callback must be callable"
         raise GraphReflyValueError(msg)
-    _validate_runner(runner)
-    reentry_queue = _runner_reentry_queue(graph, runner)
+    runner, reentry_queue = _runner_of("async_node", graph)
     generation = [0]
 
     def run(ctx: _k.Ctx) -> None:
@@ -908,6 +898,20 @@ def asyncio_runner(loop: object | None = None) -> AsyncRunner:
     return _AsyncioRunner(loop)
 
 
+def queued_runner(runner: AsyncRunner) -> AsyncRunner:
+    """Say that ``runner`` finishes its jobs on another thread than the graph's.
+
+    ``Graph(runner=queued_runner(runner))`` and ``restore_graph(..., runner=...)`` then put
+    every job's result in the graph's own reentry queue, and the host applies them on the
+    graph's thread with ``graph.reentry_queue().drain()``. It needs no graph, so one may be
+    given to several graphs, each with its own queue (graphrefly-py:D36). A runner not given
+    this way fails when a result of its jobs lands on another thread.
+    """
+
+    _validate_runner(runner)
+    return _QueuedRunner(runner)
+
+
 def trio_runner(nursery: object) -> AsyncRunner:
     """Return a convenience runner for a caller-owned Trio nursery."""
 
@@ -938,17 +942,15 @@ def anyio_runner(task_group: object) -> AsyncRunner:
     )
 
 
-def _validate_async_source_args(
-    graph: Graph,
-    runner: AsyncRunner,
-    factory: object,
-) -> None:
+def _async_source_args(
+    where: str, graph: Graph, factory: object
+) -> tuple[AsyncRunner, GraphReentryQueue | None]:
     graph._check_thread()
-    _validate_runner(runner)
     _reject_async_factory_instance(factory)
     if not callable(factory):
         msg = "async source factory must be callable"
         raise GraphReflyValueError(msg)
+    return _runner_of(where, graph)
 
 
 def _validate_runner(runner: AsyncRunner) -> None:
@@ -958,16 +960,20 @@ def _validate_runner(runner: AsyncRunner) -> None:
         raise GraphReflyValueError(msg)
 
 
-def _runner_reentry_queue(graph: Graph, runner: AsyncRunner) -> GraphReentryQueue | None:
-    if isinstance(runner, _GraphReentryRunner):
-        if runner._queue._lifetime is not graph._lifetime:
-            msg = "wrapped AsyncRunner reentry queue must belong to the target Graph"
-            raise GraphReflyRuntimeError(msg)
-        if runner._queue.closed:
-            msg = "wrapped AsyncRunner reentry queue is closed"
-            raise GraphReflyRuntimeError(msg)
-        return runner._queue
-    return None
+def _runner_of(where: str, graph: Graph) -> tuple[AsyncRunner, GraphReentryQueue | None]:
+    """The graph's runner for a node built now, and the graph's reentry queue when the
+    runner was given as queued; a graph without a runner refuses the node (graphrefly-py:D36)."""
+
+    runner = graph._runner
+    if runner is None:
+        msg = (
+            f"{where}: an async node needs a graph with a runner"
+            " (Graph(runner=...), or restore_graph(..., runner=...))"
+        )
+        raise GraphReflyValueError(msg)
+    if isinstance(runner, _QueuedRunner):
+        return runner, graph.reentry_queue()
+    return runner, None
 
 
 def _reject_async_factory_instance(factory: object) -> None:

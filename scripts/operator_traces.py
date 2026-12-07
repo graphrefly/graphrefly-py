@@ -437,14 +437,15 @@ class Kit:
 type Build = Callable[[Graph, list[Node[Any]], dict[str, Any], Kit, str], Node[Any]]
 
 
-def _load_adapters() -> tuple[dict[str, Build], dict[str, Any], dict[str, Any]]:
+def _load_adapters() -> tuple[dict[str, Build], dict[str, Any], dict[str, Any], Any]:
     """Each file in scripts/trace_ops maps its family's contract operators to the package's:
-    BUILD (op -> build), and optionally STEPS (step kind -> handler) and RESTORE (registry
-    entries)."""
+    BUILD (op -> build), and optionally STEPS (step kind -> handler), RESTORE (registry
+    entries) and RUNNER, the runner every graph of a trace is given (graphrefly-py:D36)."""
 
     builds: dict[str, Build] = {}
     steps: dict[str, Any] = {}
     restore: dict[str, Any] = {}
+    runner: Any = None
     folder = Path(__file__).resolve().parent / "trace_ops"
     for path in sorted(folder.glob("*.py")):
         if path.name.startswith("_"):
@@ -457,10 +458,11 @@ def _load_adapters() -> tuple[dict[str, Build], dict[str, Any], dict[str, Any]]:
         builds.update(getattr(module, "BUILD", {}))
         steps.update(getattr(module, "STEPS", {}))
         restore.update(getattr(module, "RESTORE", {}))
-    return builds, steps, restore
+        runner = getattr(module, "RUNNER", runner)
+    return builds, steps, restore, runner
 
 
-BUILDS, STEP_HANDLERS, ADAPTER_RECIPES = _load_adapters()
+BUILDS, STEP_HANDLERS, ADAPTER_RECIPES, RUNNER = _load_adapters()
 SHIPPED.update(BUILDS)
 
 
@@ -595,7 +597,7 @@ def run_trace(trace: dict[str, Any]) -> None:
     if missing:
         raise NotRun("not shipped", ", ".join(sorted(missing)))
     clock = ManualClock()
-    run = Run(trace, Graph(clock=clock), clock)
+    run = Run(trace, Graph(clock=clock, runner=RUNNER), clock)
     for node in trace["nodes"]:
         build_node(run, node)
     for index, (step, expected) in enumerate(zip(trace["steps"], trace["expect"], strict=True)):
@@ -645,7 +647,7 @@ def _apply(run: Run, step: list[Any]) -> None:
     elif kind == "restore":
         checkpoint = graph.checkpoint()
         run.clock = ManualClock()  # the captured graph's timers are left behind
-        run.graph = restore_graph(checkpoint, registry=registry(), clock=run.clock)
+        run.graph = restore_graph(checkpoint, registry=registry(), clock=run.clock, runner=RUNNER)
         run.epoch += 1
         run.subscriptions = {}
     elif kind == "advance":
@@ -668,7 +670,7 @@ def _replace(run: Run, node_id: str, dep_ids: list[str]) -> None:
         # They place nodes of their own (<id>/inner, <id>/restart), which a new instance
         # would place again; the reference refuses such a replace too.
         raise Refused(f"replace of {node_id}: a {spec['op']} places nodes of its own")
-    scratch = Graph(clock=ManualClock())
+    scratch = Graph(clock=ManualClock(), runner=RUNNER)
     for dep in dict.fromkeys(dep_ids):
         scratch.state(name=dep)
     # The scratch build's adapters keep what they own (jobs) in the real run.

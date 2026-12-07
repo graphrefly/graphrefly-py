@@ -22,6 +22,7 @@ from graphrefly import (
     asyncio_runner,
     from_async_iter,
     from_awaitable,
+    queued_runner,
     trio_runner,
 )
 from graphrefly._async import _AsyncJob, _GraphReentryCompletion
@@ -140,8 +141,8 @@ def install_fake_cancel_scope_module(monkeypatch: pytest.MonkeyPatch, name: str)
 
 
 def test_from_awaitable_source_emits_data_then_complete():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     seen: list[Message[object]] = []
     calls = 0
 
@@ -154,7 +155,7 @@ def test_from_awaitable_source_emits_data_then_complete():
 
         return work()
 
-    node = from_awaitable(graph, runner, factory, name="awaitable")
+    node = from_awaitable(graph, factory, name="awaitable")
     with node.subscribe(seen.extend):
         assert calls == 0
         assert len(runner.jobs) == 1
@@ -168,15 +169,15 @@ def test_from_awaitable_source_emits_data_then_complete():
 
 
 def test_from_async_iter_source_emits_yields_then_complete():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     seen: list[Message[object]] = []
 
     async def values():
         yield "a"
         yield "b"
 
-    node = from_async_iter(graph, runner, values, name="aiter")
+    node = from_async_iter(graph, values, name="aiter")
     with node.subscribe(seen.extend):
         runner.run(0)
         assert node.cache() == "b"
@@ -187,13 +188,13 @@ def test_from_async_iter_source_emits_yields_then_complete():
 
 def test_asyncio_runner_uses_caller_owned_loop():
     async def main() -> None:
-        graph = Graph()
+        graph = Graph(runner=asyncio_runner())
         seen: list[Message[object]] = []
 
         async def work() -> int:
             return 9
 
-        node = from_awaitable(graph, asyncio_runner(), work, name="asyncio_source")
+        node = from_awaitable(graph, work, name="asyncio_source")
         with node.subscribe(seen.extend):
             await asyncio.sleep(0)
             await asyncio.sleep(0)
@@ -224,16 +225,15 @@ def test_trio_runner_uses_caller_owned_nursery_start_soon(monkeypatch):
 
 def test_anyio_runner_wraps_reentry_queue_without_owning_task_group(monkeypatch):
     install_fake_cancel_scope_module(monkeypatch, "anyio")
-    graph = Graph()
-    queue = graph.reentry_queue()
     task_group = FakeStartSoonOwner()
-    runner = queue.wrap_runner(anyio_runner(task_group))
+    graph = Graph(runner=queued_runner(anyio_runner(task_group)))
+    queue = graph.reentry_queue()
     seen: list[Message[object]] = []
 
     async def work() -> int:
         return 11
 
-    node = from_awaitable(graph, runner, work, name="anyio_source")
+    node = from_awaitable(graph, work, name="anyio_source")
     with node.subscribe(seen.extend):
         assert len(task_group.started) == 1
         task_group.run()
@@ -247,16 +247,15 @@ def test_anyio_runner_wraps_reentry_queue_without_owning_task_group(monkeypatch)
 
 def test_trio_runner_wraps_reentry_queue_without_owning_nursery(monkeypatch):
     install_fake_cancel_scope_module(monkeypatch, "trio")
-    graph = Graph()
-    queue = graph.reentry_queue()
     nursery = FakeStartSoonOwner()
-    runner = queue.wrap_runner(trio_runner(nursery))
+    graph = Graph(runner=queued_runner(trio_runner(nursery)))
+    queue = graph.reentry_queue()
     seen: list[Message[object]] = []
 
     async def work() -> int:
         return 10
 
-    node = from_awaitable(graph, runner, work, name="trio_source")
+    node = from_awaitable(graph, work, name="trio_source")
     with node.subscribe(seen.extend):
         assert len(nursery.started) == 1
         nursery.run()
@@ -270,15 +269,15 @@ def test_trio_runner_wraps_reentry_queue_without_owning_nursery(monkeypatch):
 
 def test_trio_runner_deactivation_cancels_private_job_scope(monkeypatch):
     install_fake_cancel_scope_module(monkeypatch, "trio")
-    graph = Graph()
     nursery = FakeStartSoonOwner()
     runner = trio_runner(nursery)
+    graph = Graph(runner=runner)
     seen: list[Message[object]] = []
 
     async def work() -> int:
         return 12
 
-    node = from_awaitable(graph, runner, work, name="trio_cancel")
+    node = from_awaitable(graph, work, name="trio_cancel")
     stop = node.subscribe(seen.extend)
     stop()
     nursery.run()
@@ -334,15 +333,15 @@ def test_trio_runner_rejects_wrong_thread_spawn_and_cancel(monkeypatch):
 
 def test_anyio_runner_graph_close_cancels_private_job_scope(monkeypatch):
     install_fake_cancel_scope_module(monkeypatch, "anyio")
-    graph = Graph()
     task_group = FakeStartSoonOwner()
     runner = anyio_runner(task_group)
+    graph = Graph(runner=runner)
     seen: list[Message[object]] = []
 
     async def work() -> int:
         return 13
 
-    node = from_awaitable(graph, runner, work, name="anyio_cancel")
+    node = from_awaitable(graph, work, name="anyio_cancel")
     node.subscribe(seen.extend)
     graph.close()
     task_group.run()
@@ -355,9 +354,9 @@ def test_anyio_runner_graph_close_cancels_private_job_scope(monkeypatch):
 
 def test_anyio_runner_exception_typed_cancellation_is_cleanup_not_graph_error(monkeypatch):
     install_fake_cancel_scope_module(monkeypatch, "anyio")
-    graph = Graph()
     task_group = FakeStartSoonOwner()
     runner = anyio_runner(task_group)
+    graph = Graph(runner=runner)
     seen: list[Message[object]] = []
 
     class BackendCancelledError(Exception):
@@ -366,7 +365,7 @@ def test_anyio_runner_exception_typed_cancellation_is_cleanup_not_graph_error(mo
     async def work() -> int:
         raise BackendCancelledError("cancelled")
 
-    node = from_awaitable(graph, runner, work, name="anyio_exception_cancel")
+    node = from_awaitable(graph, work, name="anyio_exception_cancel")
     with node.subscribe(seen.extend):
         task_group.run()
 
@@ -382,15 +381,15 @@ def test_trio_anyio_adapters_are_public_without_importing_optional_dependencies(
 
 
 def test_reentry_queue_enqueues_cross_thread_completion_and_owner_thread_drain_applies_it():
-    graph = Graph()
-    queue = graph.reentry_queue()
     runner = ThreadedRunner()
+    graph = Graph(runner=queued_runner(runner))
+    queue = graph.reentry_queue()
     seen: list[Message[object]] = []
 
     async def work() -> int:
         return 42
 
-    node = from_awaitable(graph, queue.wrap_runner(runner), work, name="queued_awaitable")
+    node = from_awaitable(graph, work, name="queued_awaitable")
     with node.subscribe(seen.extend):
         runner.join()
         assert runner.worker_threads[0] != get_ident()
@@ -425,45 +424,16 @@ def test_reentry_queue_drain_rejects_non_owner_thread():
     assert queue.drain() == 0
 
 
-def test_reentry_queue_wrapped_runner_must_belong_to_target_graph():
-    graph_a = Graph()
-    graph_b = Graph()
-    runner = graph_a.reentry_queue().wrap_runner(ManualRunner())
-
-    async def work() -> int:
-        return 1
-
-    with pytest.raises(GraphReflyRuntimeError, match="target Graph"):
-        from_awaitable(graph_b, runner, work, name="wrong_graph_source")
-
-    source = graph_b.state(1, name="source")
-    with pytest.raises(GraphReflyRuntimeError, match="target Graph"):
-        async_node(graph_b, [source], runner, work, name="wrong_graph_node")
-
-
-def test_reentry_queue_closed_wrapped_runner_is_rejected_before_activation():
-    graph = Graph()
-    queue = graph.reentry_queue()
-    runner = queue.wrap_runner(ManualRunner())
-    queue.close()
-
-    async def work() -> int:
-        return 1
-
-    with pytest.raises(GraphReflyRuntimeError, match="queue is closed"):
-        from_awaitable(graph, runner, work, name="closed_queue_source")
-
-
 def test_reentry_queue_closed_after_node_construction_does_not_spawn_on_activation():
-    graph = Graph()
-    queue = graph.reentry_queue()
     runner = ThreadedRunner()
+    graph = Graph(runner=queued_runner(runner))
+    queue = graph.reentry_queue()
     seen: list[Message[object]] = []
 
     async def work() -> int:
         return 1
 
-    node = from_awaitable(graph, queue.wrap_runner(runner), work, name="close_before_sub")
+    node = from_awaitable(graph, work, name="close_before_sub")
     queue.close()
 
     with node.subscribe(seen.extend):
@@ -476,16 +446,16 @@ def test_reentry_queue_closed_after_node_construction_does_not_spawn_on_activati
 
 
 def test_reentry_queue_drain_respects_max_items_fifo():
-    graph = Graph()
-    queue = graph.reentry_queue()
     runner = ThreadedRunner()
+    graph = Graph(runner=queued_runner(runner))
+    queue = graph.reentry_queue()
     seen: list[Message[object]] = []
 
     async def values():
         yield "a"
         yield "b"
 
-    node = from_async_iter(graph, queue.wrap_runner(runner), values, name="queued_iter")
+    node = from_async_iter(graph, values, name="queued_iter")
     with node.subscribe(seen.extend):
         runner.join()
         assert queue.pending_count == 3
@@ -498,15 +468,15 @@ def test_reentry_queue_drain_respects_max_items_fifo():
 
 
 def test_reentry_queue_graph_close_drops_pending_completions_without_graph_error():
-    graph = Graph()
-    queue = graph.reentry_queue()
     runner = ThreadedRunner()
+    graph = Graph(runner=queued_runner(runner))
+    queue = graph.reentry_queue()
     seen: list[Message[object]] = []
 
     async def work() -> int:
         return 7
 
-    node = from_awaitable(graph, queue.wrap_runner(runner), work, name="queued_close")
+    node = from_awaitable(graph, work, name="queued_close")
     stop = node.subscribe(seen.extend)
     runner.join()
     assert queue.pending_count == 1
@@ -521,15 +491,15 @@ def test_reentry_queue_graph_close_drops_pending_completions_without_graph_error
 
 
 def test_reentry_queue_fatal_completion_poison_closes_without_graph_error():
-    graph = Graph()
-    queue = graph.reentry_queue()
     runner = ThreadedRunner()
+    graph = Graph(runner=queued_runner(runner))
+    queue = graph.reentry_queue()
     seen: list[Message[object]] = []
 
     async def work() -> int:
         raise KeyboardInterrupt("stop")
 
-    node = from_awaitable(graph, queue.wrap_runner(runner), work, name="queued_fatal")
+    node = from_awaitable(graph, work, name="queued_fatal")
     stop = node.subscribe(seen.extend)
     runner.join()
     assert queue.pending_count == 1
@@ -544,9 +514,9 @@ def test_reentry_queue_fatal_completion_poison_closes_without_graph_error():
 
 
 def test_reentry_queue_deactivation_drops_pending_completion_without_graph_error():
-    graph = Graph()
-    queue = graph.reentry_queue()
     runner = ThreadedRunner()
+    graph = Graph(runner=queued_runner(runner))
+    queue = graph.reentry_queue()
     source = graph.state(1, name="source")
     seen: list[Message[object]] = []
     entered = Event()
@@ -557,7 +527,7 @@ def test_reentry_queue_deactivation_drops_pending_completion_without_graph_error
         assert release.wait(timeout=5)
         return value + 1
 
-    node = async_node(graph, [source], queue.wrap_runner(runner), compute, name="queued_cleanup")
+    node = async_node(graph, [source], compute, name="queued_cleanup")
     stop = node.subscribe(seen.extend)
     assert entered.wait(timeout=5)
     assert queue.pending_count == 0
@@ -573,9 +543,9 @@ def test_reentry_queue_deactivation_drops_pending_completion_without_graph_error
 
 
 def test_reentry_queue_close_cancels_active_queue_owned_job_without_graph_error():
-    graph = Graph()
-    queue = graph.reentry_queue()
     runner = ThreadedRunner()
+    graph = Graph(runner=queued_runner(runner))
+    queue = graph.reentry_queue()
     source = graph.state(1, name="source")
     seen: list[Message[object]] = []
     entered = Event()
@@ -586,7 +556,7 @@ def test_reentry_queue_close_cancels_active_queue_owned_job_without_graph_error(
         assert release.wait(timeout=5)
         return value + 1
 
-    node = async_node(graph, [source], queue.wrap_runner(runner), compute, name="queued_active")
+    node = async_node(graph, [source], compute, name="queued_active")
     with node.subscribe(seen.extend):
         assert entered.wait(timeout=5)
         queue.close()
@@ -600,16 +570,16 @@ def test_reentry_queue_close_cancels_active_queue_owned_job_without_graph_error(
 
 
 def test_async_node_stale_generation_completion_is_ignored_after_queue_drain():
-    graph = Graph()
-    queue = graph.reentry_queue()
     runner = ThreadedRunner()
+    graph = Graph(runner=queued_runner(runner))
+    queue = graph.reentry_queue()
     source = graph.state(1, name="source")
     seen: list[Message[object]] = []
 
     async def compute(value: int) -> int:
         return value * 10
 
-    node = async_node(graph, [source], queue.wrap_runner(runner), compute, name="queued_compute")
+    node = async_node(graph, [source], compute, name="queued_compute")
     with node.subscribe(seen.extend):
         runner.join(0)
         source.set(2)
@@ -624,15 +594,15 @@ def test_async_node_stale_generation_completion_is_ignored_after_queue_drain():
 
 
 def test_reentry_queue_stale_final_completion_unregisters_gate():
-    graph = Graph()
-    queue = graph.reentry_queue()
     runner = ThreadedRunner()
+    graph = Graph(runner=queued_runner(runner))
+    queue = graph.reentry_queue()
     source = graph.state(1, name="source")
 
     async def compute(value: int) -> int:
         return value * 10
 
-    node = async_node(graph, [source], queue.wrap_runner(runner), compute, name="queued_stale")
+    node = async_node(graph, [source], compute, name="queued_stale")
     with node.subscribe(lambda _msg: None):
         runner.join(0)
         source.set(2)
@@ -696,15 +666,15 @@ def test_asyncio_runner_closes_coroutine_when_create_task_fails(recwarn):
 
 
 def test_async_node_stale_generation_completion_is_ignored():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     source = graph.state(1, name="source")
     seen: list[Message[object]] = []
 
     async def compute(value: int) -> int:
         return value * 10
 
-    node = async_node(graph, [source], runner, compute, name="async_compute")
+    node = async_node(graph, [source], compute, name="async_compute")
     with node.subscribe(seen.extend):
         assert len(runner.jobs) == 1
         source.set(2)
@@ -718,15 +688,15 @@ def test_async_node_stale_generation_completion_is_ignored():
 
 
 def test_async_node_deactivation_cleans_up_pending_task_without_graph_error():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     source = graph.state(1, name="source")
     seen: list[Message[object]] = []
 
     async def compute(value: int) -> int:
         return value + 1
 
-    node = async_node(graph, [source], runner, compute, name="async_cleanup")
+    node = async_node(graph, [source], compute, name="async_cleanup")
     stop = node.subscribe(seen.extend)
     assert len(runner.tasks) == 1
     stop()
@@ -738,8 +708,8 @@ def test_async_node_deactivation_cleans_up_pending_task_without_graph_error():
 
 
 def test_async_inputs_must_be_factory_shaped():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
 
     async def work() -> int:
         return 1
@@ -747,7 +717,7 @@ def test_async_inputs_must_be_factory_shaped():
     coroutine = work()
     try:
         with pytest.raises(GraphReflyValueError, match="factory callables"):
-            from_awaitable(graph, runner, coroutine)  # type: ignore[arg-type]
+            from_awaitable(graph, coroutine)  # type: ignore[arg-type]
     finally:
         coroutine.close()
 
@@ -879,8 +849,8 @@ def test_activated_sugar_keeps_no_private_state_so_checkpoint_succeeds() -> None
     private state, which would make every graph that ran it uncheckpointable; tasks
     and cleanups live in the lifetime and its closures (R-checkpoint)."""
 
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     a = graph.state(1, name="a")
     seen: list[int] = []
     d = graph.derived([a], lambda v: v + 1, name="d")
@@ -890,7 +860,7 @@ def test_activated_sugar_keeps_no_private_state_so_checkpoint_succeeds() -> None
     async def later(v: int) -> int:
         return v * 2
 
-    n = async_node(graph, [a], runner, later, name="n")
+    n = async_node(graph, [a], later, name="n")
 
     def factory() -> Awaitable[int]:
         async def work() -> int:
@@ -898,7 +868,7 @@ def test_activated_sugar_keeps_no_private_state_so_checkpoint_succeeds() -> None
 
         return work()
 
-    s = from_awaitable(graph, runner, factory, name="s")
+    s = from_awaitable(graph, factory, name="s")
     stops = [graph.retain(node) for node in (e, p, n, s)]
     a.set(2)
     runner.run(len(runner.jobs) - 1)
@@ -942,12 +912,12 @@ def test_a_job_whose_coroutine_is_closed_unfinished_errs_and_leaves_the_graph_op
         return await _Pending()
 
     runner = _HeldRunner()
-    graph = Graph()
+    graph = Graph(runner=runner)
     if kind == "from_awaitable":
-        node = from_awaitable(graph, runner, pending, name="n")
+        node = from_awaitable(graph, pending, name="n")
     else:
         source = graph.state(1, name="s")
-        node = async_node(graph, [source], runner, pending, name="n")
+        node = async_node(graph, [source], pending, name="n")
     seen: list[Any] = []
     node.subscribe(seen.append)
     runner.coroutines[0].close()

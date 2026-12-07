@@ -9,12 +9,12 @@ description: "Create a source from a fresh async iterable produced on each activ
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_async.py:785`
+**Source:** `src/graphrefly/_async.py:777`
 
 ## Signature
 
 ```python
-from_async_iter(graph: Graph, runner: AsyncRunner, factory: Callable[[], AsyncIterable[T]], *, name: str | None = None)
+from_async_iter(graph: Graph, factory: Callable[[], AsyncIterable[T]], *, name: str | None = None)
 ```
 
 ## Description
@@ -23,4 +23,5 @@ Create a source from a fresh async iterable produced on each activation.
 
 Its default local name is ``fromAsyncIter`` with a numeric suffix when occupied.
 
-Each yielded value is one DATA array; the end is COMPLETE, a failure ERROR.
+Each yielded value is one DATA array; the end is COMPLETE, a failure ERROR. The job
+runs on the graph's runner (``Graph(runner=...)``).

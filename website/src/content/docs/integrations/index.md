@@ -9,17 +9,20 @@ policy, or process manager.
 
 ## Async runtimes
 
+Give one to the graph, `Graph(runner=...)`; its async nodes take none of their own.
+
 - `asyncio_runner()`
 - `trio_runner(nursery)`
 - `anyio_runner(task_group)`
+- `queued_runner(runner)` for a runner whose jobs finish on another thread
 
 ## Network sources
 
 - `from_http(...)` accepts a host-owned `LocalHttpDriver`.
 - `from_sse(...)` accepts a host-owned `LocalHttpStreamDriver`.
 
-Both helpers keep IO at the boundary and re-enter the graph through declared
-source behavior.
+Both helpers keep IO at the boundary, run on the graph's runner and re-enter the
+graph through declared source behavior.
 
 ## Cross-graph transport
 

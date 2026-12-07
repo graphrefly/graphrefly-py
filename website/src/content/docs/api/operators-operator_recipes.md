@@ -9,7 +9,7 @@ description: "Generated API reference for graphrefly.operators.OPERATOR_RECIPES.
 
 **Kind:** attribute
 
-**Source:** `src/graphrefly/operators/__init__.py:88`
+**Source:** `src/graphrefly/operators/__init__.py:87`
 
 ## Value
 

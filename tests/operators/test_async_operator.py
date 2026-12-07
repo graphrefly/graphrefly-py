@@ -2,6 +2,7 @@
 
 The traces run it on jobs the test settles; these hold the build-time refusals, real asyncio
 runners whose results re-enter on the graph's owner thread, and a restore that needs a runner.
+The graph gives the runner (graphrefly-py:D36); tests/test_graph_runner.py holds its refusals.
 """
 
 from __future__ import annotations
@@ -13,7 +14,15 @@ from typing import Any
 
 import pytest
 
-from graphrefly import Graph, Message, Recipe, Signal, asyncio_runner, restore_graph
+from graphrefly import (
+    Graph,
+    Message,
+    Recipe,
+    Signal,
+    asyncio_runner,
+    queued_runner,
+    restore_graph,
+)
 from graphrefly import operators as op
 from graphrefly.exceptions import GraphReflyRestoreError, GraphReflyValueError
 
@@ -28,25 +37,23 @@ class _NoLoop:
 
 
 def test_runner_given_by_position_is_refused() -> None:
-    g = Graph()
+    g = Graph(runner=_NoLoop())
     s = g.state(name="s")
     with pytest.raises(TypeError):
         op.latest_async(g, s, lambda v, _signal: v, _NoLoop())  # type: ignore[misc]
 
 
-def test_f_that_is_not_callable_and_a_runner_without_spawn_are_refused() -> None:
-    g = Graph()
+def test_f_that_is_not_callable_is_refused() -> None:
+    g = Graph(runner=_NoLoop())
     s = g.state(name="s")
     with pytest.raises(GraphReflyValueError, match="callback"):
-        op.latest_async(g, s, 3, runner=_NoLoop())  # type: ignore[arg-type]
-    with pytest.raises(GraphReflyValueError, match="spawn"):
-        op.latest_async(g, s, lambda v, _signal: v, runner=object())  # type: ignore[arg-type]
+        op.latest_async(g, s, 3)  # type: ignore[arg-type]
     assert g.find("latestAsync") is None
 
 
 def test_asyncio_runner_publishes_the_newest_job_on_the_owner_thread() -> None:
     async def main() -> tuple[list[Message[Any]], list[int], list[object], int]:
-        g = Graph()
+        g = Graph(runner=asyncio_runner())
         owner = get_ident()
         s = g.state(name="s")
         threads: list[int] = []
@@ -60,7 +67,7 @@ def test_asyncio_runner_publishes_the_newest_job_on_the_owner_thread() -> None:
             signal.on_abort(lambda: aborted.append(value))
             return work(value)
 
-        x = op.latest_async(g, s, f, runner=asyncio_runner())
+        x = op.latest_async(g, s, f)
         seen: list[Message[Any]] = []
 
         def sink(array: Any) -> None:
@@ -85,7 +92,7 @@ def test_asyncio_runner_publishes_the_newest_job_on_the_owner_thread() -> None:
 
 def test_a_plain_result_is_a_later_wave_and_a_failure_ends_with_its_message() -> None:
     async def main() -> tuple[list[Message[Any]], list[Message[Any]]]:
-        g = Graph()
+        g = Graph(runner=asyncio_runner())
         s = g.state(name="s")
 
         def f(value: int, _signal: Signal) -> object:
@@ -97,7 +104,7 @@ def test_a_plain_result_is_a_later_wave_and_a_failure_ends_with_its_message() ->
                 return fail()
             return value + 1  # a plain value is the result itself
 
-        x = op.latest_async(g, s, f, runner=asyncio_runner())
+        x = op.latest_async(g, s, f)
         seen: list[Message[Any]] = []
         with x.subscribe(seen.extend):
             s.set(1)
@@ -138,16 +145,16 @@ class _ThreadedAsyncio:
 
 
 def test_a_job_on_another_thread_re_enters_through_the_reentry_queue() -> None:
-    g = Graph()
-    queue = g.reentry_queue()
     runner = _ThreadedAsyncio()
+    g = Graph(runner=queued_runner(runner))
+    queue = g.reentry_queue()
     s = g.state(name="s")
 
     async def f(value: int, _signal: Signal) -> int:
         await asyncio.sleep(0)
         return value * 10
 
-    x = op.latest_async(g, s, f, runner=queue.wrap_runner(runner))
+    x = op.latest_async(g, s, f)
     seen: list[Message[Any]] = []
     with x.subscribe(seen.extend):
         s.set(4)
@@ -160,13 +167,13 @@ def test_a_job_on_another_thread_re_enters_through_the_reentry_queue() -> None:
 
 
 def test_restore_needs_a_runner() -> None:
-    g = Graph()
+    g = Graph(runner=asyncio_runner())
     s = g.state(name="s")
 
     def f(value: int, _signal: Signal) -> int:
         return value
 
-    x = op.latest_async(g, s, f, runner=asyncio_runner(), recipe=Recipe("f"))
+    x = op.latest_async(g, s, f, recipe=Recipe("f"))
     checkpoint = g.checkpoint()
     assert g.definition(x).recipe == Recipe(
         "operators.latestAsync", {"f": {"ref": "f", "config": None}}
@@ -176,21 +183,21 @@ def test_restore_needs_a_runner() -> None:
         restore_graph(checkpoint, registry=registry)
 
 
-def test_async_recipes_restores_latest_async_on_its_runner() -> None:
-    """graphrefly-py:D31: the registry entry bound to a runner rebuilds latest_async."""
+def test_a_restore_given_a_runner_restores_latest_async_on_it() -> None:
+    """graphrefly-py:D36: the static registry rebuilds latest_async on the restore's runner."""
 
     async def main() -> list[object]:
         runner = asyncio_runner()
-        g = Graph()
+        g = Graph(runner=runner)
         s = g.state(1, name="s")
 
         def f(value: int, _signal: Signal) -> int:
             return value * 10
 
-        op.latest_async(g, s, f, runner=runner, recipe=Recipe("f"), name="x")
+        op.latest_async(g, s, f, recipe=Recipe("f"), name="x")
         checkpoint = g.checkpoint()
-        registry = {**op.OPERATOR_RECIPES, **op.async_recipes(runner), "f": lambda c, at: f}
-        restored = restore_graph(checkpoint, registry=registry)
+        registry = {**op.OPERATOR_RECIPES, "f": lambda c, at: f}
+        restored = restore_graph(checkpoint, registry=registry, runner=runner)
         seen: list[Message[Any]] = []
         x = restored.find("x")
         assert x is not None
@@ -198,12 +205,9 @@ def test_async_recipes_restores_latest_async_on_its_runner() -> None:
         restored.find("s").set(2)  # type: ignore[union-attr]
         for _ in range(5):
             await asyncio.sleep(0)
-            restored.reentry_queue().drain()
         return _data(seen)
 
     assert 20 in asyncio.run(main())
-    with pytest.raises(Exception, match="AsyncRunner"):
-        op.async_recipes(object())  # type: ignore[arg-type]
 
 
 def test_a_lost_job_ends_latest_async_with_error() -> None:
@@ -226,9 +230,9 @@ def test_a_lost_job_ends_latest_async_with_error() -> None:
             return object()
 
     runner = _Held()
-    g = Graph()
+    g = Graph(runner=runner)
     s = g.state(1, name="s")
-    x = op.latest_async(g, s, lambda value, signal: _Pending(), runner=runner, name="x")
+    x = op.latest_async(g, s, lambda value, signal: _Pending(), name="x")
     seen: list[Message[Any]] = []
     x.subscribe(seen.extend)
     runner.coroutines[0].close()
@@ -253,9 +257,9 @@ def test_a_stale_or_late_lost_job_sends_nothing() -> None:
             return object()
 
     runner = _Held()
-    g = Graph()
+    g = Graph(runner=runner)
     s = g.state(1, name="s")
-    x = op.latest_async(g, s, lambda value, signal: _Pending(), runner=runner, name="x")
+    x = op.latest_async(g, s, lambda value, signal: _Pending(), name="x")
     seen: list[Message[Any]] = []
     x.subscribe(seen.extend)
     s.set(2)  # job 1 is stale now

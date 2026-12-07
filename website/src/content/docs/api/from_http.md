@@ -14,11 +14,12 @@ description: "Create a source from one host-supplied HTTP request driver call pe
 ## Signature
 
 ```python
-from_http(graph: Graph, request_or_url: HttpRequestLike, *, driver: LocalHttpDriver | None = None, runner: AsyncRunner | None = None, name: str | None = None)
+from_http(graph: Graph, request_or_url: HttpRequestLike, *, driver: LocalHttpDriver | None = None, name: str | None = None)
 ```
 
 ## Description
 
 Create a source from one host-supplied HTTP request driver call per activation.
 
-Its default local name is ``fromHttp`` with a numeric suffix when occupied.
+Its default local name is ``fromHttp`` with a numeric suffix when occupied. The call is
+a job of the graph's runner (``Graph(runner=...)``).

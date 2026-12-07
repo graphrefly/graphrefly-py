@@ -9,12 +9,12 @@ description: "Call ``f(value, signal)`` for the latest DATA of ``src`` and send 
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_async.py:237`
+**Source:** `src/graphrefly/operators/_async.py:234`
 
 ## Signature
 
 ```python
-latest_async(g: Graph, src: Node[Any], f: Callable[[Any, Signal], Any], *, runner: AsyncRunner, name: str | None = None, recipe: Recipe | None = None)
+latest_async(g: Graph, src: Node[Any], f: Callable[[Any, Signal], Any], *, name: str | None = None, recipe: Recipe | None = None)
 ```
 
 ## Description
@@ -23,9 +23,10 @@ Call ``f(value, signal)`` for the latest DATA of ``src`` and send the job's one 
 as a later wave; a newer input aborts the job before it (O-latestAsync,
 https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
-``f`` returns an awaitable, which ``runner`` awaits, or a plain value, which is the result
-itself. After the source's COMPLETE the operator waits for its job and then completes; the
-job's failure ends it with an ERROR carrying the exception's message. Given a ``recipe``
-that builds ``f``, it can be restored.
+``f`` returns an awaitable, which the graph's runner awaits (``Graph(runner=...)``,
+graphrefly-py:D36), or a plain value, which is the result itself. After the source's
+COMPLETE the operator waits for its job and then completes; the job's failure ends it with
+an ERROR carrying the exception's message. Given a ``recipe`` that builds ``f``, it can be
+restored, on the runner the restore is given.
 
 The behavior is the root's operator contract: [the operator contracts](https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).

@@ -61,6 +61,7 @@ Update Python docstrings or exports, then rerun `pnpm --dir website docs:gen`.
 - [`pause_control`](/api/pause_control/)
 - [`pullable`](/api/pullable-function/)
 - [`pullable_of`](/api/pullable_of/)
+- [`queued_runner`](/api/queued_runner/)
 - [`restartable`](/api/restartable-function/)
 - [`restartable_of`](/api/restartable_of/)
 
@@ -131,7 +132,6 @@ Update Python docstrings or exports, then rerun `pnpm --dir website docs:gen`.
 ## Operators
 
 - [`operators.OPERATOR_RECIPES`](/api/operators-operator_recipes/)
-- [`operators.async_recipes`](/api/operators-async_recipes/)
 - [`operators.audit_time`](/api/operators-audit_time/)
 - [`operators.buffer`](/api/operators-buffer/)
 - [`operators.buffer_count`](/api/operators-buffer_count/)

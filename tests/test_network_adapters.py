@@ -157,8 +157,8 @@ def test_network_adapter_public_surface_and_dataclasses():
 
 
 def test_from_http_emits_response_data_then_complete():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     driver = ManualHttpDriver(
         HttpResponse(
             status=201,
@@ -177,7 +177,6 @@ def test_from_http_emits_response_data_then_complete():
             body=b"{}",
         ),
         driver=driver,
-        runner=runner,
         name="http",
     )
     with node.subscribe(seen.extend):
@@ -202,12 +201,12 @@ def test_from_http_emits_response_data_then_complete():
 
 
 def test_from_http_driver_error_becomes_graph_error():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     driver = ManualHttpDriver(GraphReflyRuntimeError("network down"))
     seen: list[Message[object]] = []
 
-    node = from_http(graph, "https://example.test", driver=driver, runner=runner)
+    node = from_http(graph, "https://example.test", driver=driver)
     with node.subscribe(seen.extend):
         runner.run()
 
@@ -215,23 +214,20 @@ def test_from_http_driver_error_becomes_graph_error():
     assert not node.has_value
 
 
-def test_from_http_requires_explicit_runner_and_driver():
-    graph = Graph()
-    runner = ManualRunner()
-
-    with pytest.raises(GraphReflyValueError, match="explicit AsyncRunner"):
-        from_http(graph, "https://example.test", driver=ManualHttpDriver(HttpResponse(200)))
+def test_from_http_requires_the_graph_runner_and_a_driver():
+    with pytest.raises(GraphReflyValueError, match=r"from_http: .*Graph\(runner=\.\.\.\)"):
+        from_http(Graph(), "https://example.test", driver=ManualHttpDriver(HttpResponse(200)))
     with pytest.raises(GraphReflyValueError, match="LocalHttpDriver is required"):
-        from_http(graph, "https://example.test", runner=runner)
+        from_http(Graph(runner=ManualRunner()), "https://example.test")
 
 
 def test_from_http_deactivation_cancels_job_before_driver_runs():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     driver = ManualHttpDriver(HttpResponse(status=200, body=b"late"))
     seen: list[Message[object]] = []
 
-    node = from_http(graph, "https://example.test", driver=driver, runner=runner)
+    node = from_http(graph, "https://example.test", driver=driver)
     stop = node.subscribe(seen.extend)
     stop()
     runner.run()
@@ -243,8 +239,8 @@ def test_from_http_deactivation_cancels_job_before_driver_runs():
 
 
 def test_from_sse_http_stream_fallback_parses_split_events_and_complete():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     driver = ManualHttpStreamDriver(
         [
             HttpStreamHeadEvent(
@@ -262,7 +258,7 @@ def test_from_sse_http_stream_fallback_parses_split_events_and_complete():
     )
     seen: list[Message[object]] = []
 
-    node = from_sse(graph, "https://example.test/events", stream_driver=driver, runner=runner)
+    node = from_sse(graph, "https://example.test/events", stream_driver=driver)
     with node.subscribe(seen.extend):
         runner.run()
 
@@ -278,8 +274,8 @@ def test_from_sse_http_stream_fallback_parses_split_events_and_complete():
 
 
 def test_from_sse_rejects_bad_head_and_ignores_later_chunks():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     driver = ManualHttpStreamDriver(
         [
             HttpStreamHeadEvent(
@@ -291,7 +287,7 @@ def test_from_sse_rejects_bad_head_and_ignores_later_chunks():
     )
     seen: list[Message[object]] = []
 
-    node = from_sse(graph, "https://example.test/events", stream_driver=driver, runner=runner)
+    node = from_sse(graph, "https://example.test/events", stream_driver=driver)
     with node.subscribe(seen.extend):
         runner.run()
 
@@ -301,8 +297,8 @@ def test_from_sse_rejects_bad_head_and_ignores_later_chunks():
 
 
 def test_from_sse_closes_host_stream_on_terminal_lifecycle_error():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     stream = ClosableAsyncStream(
         [
             HttpStreamHeadEvent(
@@ -314,7 +310,7 @@ def test_from_sse_closes_host_stream_on_terminal_lifecycle_error():
     driver = DirectHttpStreamDriver(stream)
     seen: list[Message[object]] = []
 
-    node = from_sse(graph, "https://example.test/events", stream_driver=driver, runner=runner)
+    node = from_sse(graph, "https://example.test/events", stream_driver=driver)
     with node.subscribe(seen.extend):
         runner.run()
 
@@ -324,8 +320,8 @@ def test_from_sse_closes_host_stream_on_terminal_lifecycle_error():
 
 
 def test_from_sse_rejects_illegal_stream_lifecycle():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     chunk_first = ManualHttpStreamDriver(
         [HttpStreamChunkEvent(b"data: nope\n\n"), HttpStreamCompleteEvent()]
     )
@@ -347,13 +343,11 @@ def test_from_sse_rejects_illegal_stream_lifecycle():
         graph,
         "https://example.test/chunk",
         stream_driver=chunk_first,
-        runner=runner,
     )
     duplicate_node = from_sse(
         graph,
         "https://example.test/duplicate",
         stream_driver=duplicate_head,
-        runner=runner,
     )
     with chunk_node.subscribe(chunk_seen.extend), duplicate_node.subscribe(duplicate_seen.extend):
         runner.run(0)
@@ -368,8 +362,8 @@ def test_from_sse_rejects_illegal_stream_lifecycle():
 
 
 def test_from_sse_complete_flushes_buffered_data_and_ignores_empty_tail():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     driver = ManualHttpStreamDriver(
         [
             HttpStreamHeadEvent(
@@ -391,12 +385,11 @@ def test_from_sse_complete_flushes_buffered_data_and_ignores_empty_tail():
     seen: list[Message[object]] = []
     no_data_seen: list[Message[object]] = []
 
-    node = from_sse(graph, "https://example.test/tail", stream_driver=driver, runner=runner)
+    node = from_sse(graph, "https://example.test/tail", stream_driver=driver)
     no_data_node = from_sse(
         graph,
         "https://example.test/no-data",
         stream_driver=no_data_driver,
-        runner=runner,
     )
     with node.subscribe(seen.extend), no_data_node.subscribe(no_data_seen.extend):
         runner.run(0)
@@ -409,8 +402,8 @@ def test_from_sse_complete_flushes_buffered_data_and_ignores_empty_tail():
 
 
 def test_from_sse_invalid_utf8_and_parser_overflow_emit_error():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     invalid_utf8 = ManualHttpStreamDriver(
         [
             HttpStreamHeadEvent(
@@ -437,13 +430,11 @@ def test_from_sse_invalid_utf8_and_parser_overflow_emit_error():
         graph,
         "https://example.test/invalid",
         stream_driver=invalid_utf8,
-        runner=runner,
     )
     overflow_node = from_sse(
         graph,
         "https://example.test/overflow",
         stream_driver=overflow,
-        runner=runner,
     )
     with invalid_node.subscribe(invalid_seen.extend), overflow_node.subscribe(overflow_seen.extend):
         runner.run(0)
@@ -455,8 +446,8 @@ def test_from_sse_invalid_utf8_and_parser_overflow_emit_error():
 
 
 def test_from_sse_explicit_stream_error_is_not_swallowed_as_cancellation():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     driver = ManualHttpStreamDriver(
         [
             HttpStreamHeadEvent(
@@ -468,7 +459,7 @@ def test_from_sse_explicit_stream_error_is_not_swallowed_as_cancellation():
     )
     seen: list[Message[object]] = []
 
-    node = from_sse(graph, "https://example.test/events", stream_driver=driver, runner=runner)
+    node = from_sse(graph, "https://example.test/events", stream_driver=driver)
     with node.subscribe(seen.extend):
         runner.run()
 
@@ -478,8 +469,8 @@ def test_from_sse_explicit_stream_error_is_not_swallowed_as_cancellation():
 
 
 def test_from_sse_ignores_overlong_retry_without_parser_error():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     driver = ManualHttpStreamDriver(
         [
             HttpStreamHeadEvent(
@@ -491,7 +482,7 @@ def test_from_sse_ignores_overlong_retry_without_parser_error():
     )
     seen: list[Message[object]] = []
 
-    node = from_sse(graph, "https://example.test/events", stream_driver=driver, runner=runner)
+    node = from_sse(graph, "https://example.test/events", stream_driver=driver)
     with node.subscribe(seen.extend):
         runner.run()
 
@@ -500,8 +491,8 @@ def test_from_sse_ignores_overlong_retry_without_parser_error():
 
 
 def test_from_sse_no_hidden_reconnect_retry_or_last_event_id():
-    graph = Graph()
     runner = ManualRunner()
+    graph = Graph(runner=runner)
     driver = ManualHttpStreamDriver(
         [
             HttpStreamHeadEvent(
@@ -513,7 +504,7 @@ def test_from_sse_no_hidden_reconnect_retry_or_last_event_id():
     )
     seen: list[Message[object]] = []
 
-    node = from_sse(graph, "https://example.test/events", stream_driver=driver, runner=runner)
+    node = from_sse(graph, "https://example.test/events", stream_driver=driver)
     with node.subscribe(seen.extend):
         runner.run()
 
@@ -524,8 +515,8 @@ def test_from_sse_no_hidden_reconnect_retry_or_last_event_id():
 
 
 def test_from_sse_synchronous_runner_completion_is_fenced():
-    graph = Graph()
     runner = EagerRunner()
+    graph = Graph(runner=runner)
     driver = ManualHttpStreamDriver(
         [
             HttpStreamHeadEvent(
@@ -537,7 +528,7 @@ def test_from_sse_synchronous_runner_completion_is_fenced():
     )
     seen: list[Message[object]] = []
 
-    node = from_sse(graph, "https://example.test/events", stream_driver=driver, runner=runner)
+    node = from_sse(graph, "https://example.test/events", stream_driver=driver)
     with node.subscribe(seen.extend):
         pass
 

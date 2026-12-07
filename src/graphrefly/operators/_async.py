@@ -26,19 +26,16 @@ from typing import Any, cast
 from graphrefly import _kernel as _k
 from graphrefly._async import (
     AsyncJobFactory,
-    AsyncRunner,
     _AsyncCompletionGate,
     _AsyncJob,
     _lost_job,
     _QueuedCompletionGate,
-    _runner_reentry_queue,
+    _runner_of,
     _should_suppress_async_error,
     _start_async,
-    _validate_runner,
 )
 from graphrefly._facade import Ctx, Dep, Graph, Node, Recipe, RecipeContext
 from graphrefly._kernel.signal import Signal
-from graphrefly.exceptions import GraphReflyValueError
 from graphrefly.operators._common import (
     MANUAL,
     callback_of,
@@ -117,9 +114,9 @@ def _close_unstarted(result: object) -> None:
 
 
 def _latest_async(
-    graph: Graph, f: Callable[[Any, Signal], Any], runner: AsyncRunner
+    graph: Graph, f: Callable[[Any, Signal], Any]
 ) -> tuple[Callable[[Ctx], None], Callable[[Ctx], None]]:
-    queue = _runner_reentry_queue(graph, runner)
+    runner, queue = _runner_of("latest_async", graph)
     current: dict[Signal, _Job] = {}  # lifetime signal -> the job that may publish
 
     def report(error: Exception) -> None:
@@ -239,7 +236,6 @@ def latest_async(
     src: Node[Any],
     f: Callable[[Any, Signal], Any],
     *,
-    runner: AsyncRunner,
     name: str | None = None,
     recipe: Recipe | None = None,
 ) -> Node[Any]:
@@ -247,15 +243,15 @@ def latest_async(
     as a later wave; a newer input aborts the job before it (O-latestAsync,
     https://github.com/graphrefly/graphrefly/blob/main/operators/README.md).
 
-    ``f`` returns an awaitable, which ``runner`` awaits, or a plain value, which is the result
-    itself. After the source's COMPLETE the operator waits for its job and then completes; the
-    job's failure ends it with an ERROR carrying the exception's message. Given a ``recipe``
-    that builds ``f``, it can be restored.
+    ``f`` returns an awaitable, which the graph's runner awaits (``Graph(runner=...)``,
+    graphrefly-py:D36), or a plain value, which is the result itself. After the source's
+    COMPLETE the operator waits for its job and then completes; the job's failure ends it with
+    an ERROR carrying the exception's message. Given a ``recipe`` that builds ``f``, it can be
+    restored, on the runner the restore is given.
     """
 
     check_callable("latest_async", f, may_be_async=True)
-    _validate_runner(runner)
-    run, setup = _latest_async(g, f, runner)
+    run, setup = _latest_async(g, f)
     return g.node(
         [src],
         run,
@@ -266,33 +262,15 @@ def latest_async(
     )
 
 
-def async_recipes(runner: AsyncRunner) -> dict[str, Callable[[Any, RecipeContext], Any]]:
-    """The registry entry that restores ``latest_async`` with its jobs on ``runner``, which
-    a recipe, being JSON, cannot hold (graphrefly-py:D31): ``restore_graph(cp,
-    registry={**op.OPERATOR_RECIPES, **op.async_recipes(runner)})``. Every ``latest_async``
-    of that restore runs its jobs on that one runner."""
+def _restored(config: Any, at: RecipeContext) -> Any:
+    """The registry entry of ``latest_async``: its jobs run on the restored graph's runner."""
 
-    if not callable(getattr(runner, "spawn", None)):
-        msg = "async_recipes: the runner is a graphrefly.AsyncRunner"
-        raise GraphReflyValueError(msg)
-
-    def make(config: Any, at: RecipeContext) -> Any:
-        saved = config.get("f") if isinstance(config, dict) else None
-        return _latest_async(at.graph, callback_of(at, saved), runner)
-
-    return {"operators.latestAsync": make}
-
-
-def _needs_a_runner(_config: Any, _at: RecipeContext) -> Any:
-    msg = (
-        "a restored latest_async needs the runner its jobs run on: put"
-        " op.async_recipes(runner) in the registry"
-    )
-    raise GraphReflyValueError(msg)
+    saved = config.get("f") if isinstance(config, dict) else None
+    return _latest_async(at.graph, callback_of(at, saved))
 
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
-    "operators.latestAsync": _needs_a_runner,
+    "operators.latestAsync": _restored,
 }
 
-__all__ = ["async_recipes", "latest_async"]
+__all__ = ["latest_async"]

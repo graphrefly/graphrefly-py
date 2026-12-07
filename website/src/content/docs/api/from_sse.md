@@ -9,16 +9,17 @@ description: "Create an SSE source over a host-supplied HTTP byte-stream driver.
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_http.py:178`
+**Source:** `src/graphrefly/_http.py:176`
 
 ## Signature
 
 ```python
-from_sse(graph: Graph, request_or_url: HttpRequestLike, *, stream_driver: LocalHttpStreamDriver | None = None, runner: AsyncRunner | None = None, name: str | None = None)
+from_sse(graph: Graph, request_or_url: HttpRequestLike, *, stream_driver: LocalHttpStreamDriver | None = None, name: str | None = None)
 ```
 
 ## Description
 
 Create an SSE source over a host-supplied HTTP byte-stream driver.
 
-Its default local name is ``fromSse`` with a numeric suffix when occupied.
+Its default local name is ``fromSse`` with a numeric suffix when occupied. The stream
+is a job of the graph's runner (``Graph(runner=...)``).

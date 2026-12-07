@@ -30,16 +30,6 @@ Owner-thread drain gate for GraphReFly-owned async completions.
 
 ## Methods
 
-### `wrap_runner`
-
-```python
-wrap_runner(runner: AsyncRunner) -> AsyncRunner
-```
-
-Return an AsyncRunner adapter whose completions are drained by this queue.
-
-Source: `src/graphrefly/_async.py:89`
-
 ### `drain`
 
 ```python
@@ -48,7 +38,7 @@ drain(max_items: int | None = None) -> int
 
 Drain queued private completions on the graph owner thread.
 
-Source: `src/graphrefly/_async.py:97`
+Source: `src/graphrefly/_async.py:89`
 
 ### `close`
 
@@ -58,4 +48,4 @@ close() -> None
 
 Close this queue and cancel queued private completions.
 
-Source: `src/graphrefly/_async.py:125`
+Source: `src/graphrefly/_async.py:117`

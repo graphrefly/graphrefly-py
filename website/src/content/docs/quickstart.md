@@ -84,9 +84,9 @@ async def fetch_value() -> int:
 
 
 async def main() -> None:
-    graph = Graph()
     async with trio.open_nursery() as nursery:
-        node = from_awaitable(graph, trio_runner(nursery), fetch_value, name="value")
+        graph = Graph(runner=trio_runner(nursery))
+        node = from_awaitable(graph, fetch_value, name="value")
         with node.subscribe(lambda array: print([m[0] for m in array])):
             await trio.lowlevel.checkpoint()
 ```

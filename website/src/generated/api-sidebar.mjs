@@ -192,6 +192,10 @@ export const apiSidebar = [
         "link": "/api/pullable_of"
       },
       {
+        "label": "queued_runner",
+        "link": "/api/queued_runner"
+      },
+      {
         "label": "restartable",
         "link": "/api/restartable-function"
       },
@@ -428,10 +432,6 @@ export const apiSidebar = [
       {
         "label": "operators.OPERATOR_RECIPES",
         "link": "/api/operators-operator_recipes"
-      },
-      {
-        "label": "operators.async_recipes",
-        "link": "/api/operators-async_recipes"
       },
       {
         "label": "operators.audit_time",

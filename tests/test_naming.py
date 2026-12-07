@@ -125,8 +125,6 @@ class _ColdHttp:
 def _module_factory(graph: Graph, name: str) -> Any:
     import graphrefly as api
 
-    runner = _ColdRunner()
-
     async def value(*args: Any) -> int:
         return 1
 
@@ -160,19 +158,15 @@ def _module_factory(graph: Graph, name: str) -> Any:
         return lambda: api.wire_bridge_ack_driver(graph, bridge, clock=clock, timeout_ms=10)
     if name == "async_node":
         source = graph.state(1, name="input")
-        return lambda: api.async_node(graph, [source], runner, value)
+        return lambda: api.async_node(graph, [source], value)
     if name == "from_awaitable":
-        return lambda: api.from_awaitable(graph, runner, value)
+        return lambda: api.from_awaitable(graph, value)
     if name == "from_async_iter":
-        return lambda: api.from_async_iter(graph, runner, values)
+        return lambda: api.from_async_iter(graph, values)
     if name == "from_http":
-        return lambda: api.from_http(
-            graph, "https://example.test", driver=_ColdHttp(), runner=runner
-        )
+        return lambda: api.from_http(graph, "https://example.test", driver=_ColdHttp())
     if name == "from_sse":
-        return lambda: api.from_sse(
-            graph, "https://example.test", stream_driver=_ColdHttp(), runner=runner
-        )
+        return lambda: api.from_sse(graph, "https://example.test", stream_driver=_ColdHttp())
     raise AssertionError(f"unscanned node factory: {name}")
 
 
@@ -212,7 +206,7 @@ def _check_generated_names(ids: list[str]) -> None:
 
 @pytest.mark.parametrize("name, scope", MODULE_SCOPES.items())
 def test_every_public_module_default_has_readable_collision_safe_ids(name: str, scope: str) -> None:
-    with Graph() as graph:
+    with Graph(runner=_ColdRunner()) as graph:  # the graph gives the runner (D36)
         build = _module_factory(graph, name)
         before = {row["id"] for row in graph.describe()}
         suffixes = None

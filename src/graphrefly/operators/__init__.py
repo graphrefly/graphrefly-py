@@ -3,9 +3,9 @@ https://github.com/graphrefly/graphrefly/blob/main/operators/README.md), with th
 names (graphrefly-py:D30): ``from graphrefly import operators as op``.
 
 Each operator is ``op.<name>(g, inputs..., args..., *, name=None, recipe=None)`` and returns
-its Node. ``OPERATOR_RECIPES`` goes in ``restore_graph``'s registry, with
-``async_recipes(runner)`` for a restored ``latest_async`` (graphrefly-py:D31). ``derived`` is
-``Graph.derived``.
+its Node. ``OPERATOR_RECIPES`` goes in ``restore_graph``'s registry; the time operators run
+on the graph's clock and ``latest_async`` on its runner, which a restore is given again
+(graphrefly-py:D26, D36). ``derived`` is ``Graph.derived``.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ from graphrefly.operators._accumulate import (
 )
 from graphrefly.operators._async import RECIPES as _async_recipes
 from graphrefly.operators._async import (
-    async_recipes,
     latest_async,
 )
 from graphrefly.operators._combine import RECIPES as _combine_recipes
@@ -101,7 +100,6 @@ OPERATOR_RECIPES: dict[str, Any] = (
 
 __all__ = [
     "OPERATOR_RECIPES",
-    "async_recipes",
     "audit_time",
     "buffer",
     "buffer_count",

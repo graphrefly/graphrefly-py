@@ -8,6 +8,7 @@ from graphrefly._async import (
     asyncio_runner,
     from_async_iter,
     from_awaitable,
+    queued_runner,
     trio_runner,
 )
 from graphrefly._clock import AsyncioClock, Clock, ManualClock, asyncio_clock
@@ -196,6 +197,7 @@ __all__ = [
     "pause_control",
     "pullable",
     "pullable_of",
+    "queued_runner",
     "restartable",
     "restartable_of",
     "restore_graph",

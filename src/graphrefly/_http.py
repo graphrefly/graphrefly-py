@@ -11,14 +11,14 @@ from typing import Literal, Protocol, cast
 from graphrefly._async import (
     AsyncJobFactory,
     AsyncRunner,
+    GraphReentryQueue,
     _AsyncCompletionGate,
     _AsyncJob,
     _close_async_stream,
     _QueuedCompletionGate,
-    _runner_reentry_queue,
+    _runner_of,
     _settle_async_error,
     _start_async,
-    _validate_runner,
 )
 from graphrefly._facade import (
     Graph,
@@ -132,22 +132,20 @@ def from_http(
     request_or_url: HttpRequestLike,
     *,
     driver: LocalHttpDriver | None = None,
-    runner: AsyncRunner | None = None,
     name: str | None = None,
 ) -> Node[HttpResponse]:
     """Create a source from one host-supplied HTTP request driver call per activation.
 
-    Its default local name is ``fromHttp`` with a numeric suffix when occupied.
+    Its default local name is ``fromHttp`` with a numeric suffix when occupied. The call is
+    a job of the graph's runner (``Graph(runner=...)``).
     """
 
     request = _normalize_http_request(request_or_url)
-    _validate_network_source_args(
-        graph, runner, driver, driver_method="request", driver_name="LocalHttpDriver"
+    runner, reentry_queue = _network_source_args(
+        "from_http", graph, driver, driver_method="request", driver_name="LocalHttpDriver"
     )
-    assert runner is not None
     assert driver is not None
     http = driver
-    reentry_queue = _runner_reentry_queue(graph, runner)
 
     def body(gate: _AsyncCompletionGate | _QueuedCompletionGate, job: _AsyncJob) -> AsyncJobFactory:
         async def run() -> None:
@@ -180,22 +178,24 @@ def from_sse(
     request_or_url: HttpRequestLike,
     *,
     stream_driver: LocalHttpStreamDriver | None = None,
-    runner: AsyncRunner | None = None,
     name: str | None = None,
 ) -> Node[SseEvent]:
     """Create an SSE source over a host-supplied HTTP byte-stream driver.
 
-    Its default local name is ``fromSse`` with a numeric suffix when occupied.
+    Its default local name is ``fromSse`` with a numeric suffix when occupied. The stream
+    is a job of the graph's runner (``Graph(runner=...)``).
     """
 
     request = _sse_request_to_http_stream_request(_normalize_http_request(request_or_url))
-    _validate_network_source_args(
-        graph, runner, stream_driver, driver_method="stream", driver_name="LocalHttpStreamDriver"
+    runner, reentry_queue = _network_source_args(
+        "from_sse",
+        graph,
+        stream_driver,
+        driver_method="stream",
+        driver_name="LocalHttpStreamDriver",
     )
-    assert runner is not None
     assert stream_driver is not None
     streams = stream_driver
-    reentry_queue = _runner_reentry_queue(graph, runner)
 
     def body(gate: _AsyncCompletionGate | _QueuedCompletionGate, job: _AsyncJob) -> AsyncJobFactory:
         async def run() -> None:
@@ -397,23 +397,20 @@ def _normalize_status(label: str, value: object) -> int:
     return value
 
 
-def _validate_network_source_args(
+def _network_source_args(
+    where: str,
     graph: Graph,
-    runner: AsyncRunner | None,
     driver: object | None,
     *,
     driver_method: str,
     driver_name: str,
-) -> None:
+) -> tuple[AsyncRunner, GraphReentryQueue | None]:
     graph._check_thread()
-    if runner is None:
-        msg = "network source adapters require an explicit AsyncRunner"
-        raise GraphReflyValueError(msg)
-    _validate_runner(runner)
     if driver is None:
         raise GraphReflyValueError(f"{driver_name} is required")
     if not callable(getattr(driver, driver_method, None)):
         raise GraphReflyValueError(f"{driver_name} must provide {driver_method}(request)")
+    return _runner_of(where, graph)
 
 
 class _SseParserError(GraphReflyRuntimeError):

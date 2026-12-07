@@ -8,9 +8,9 @@ in place of starting a job. The jobs are kept in ``run.extra["jobs"]`` in the or
 started, each under its node; a restore leaves them there, so the captured graph's jobs can
 still be settled, and nothing arrives for them.
 
-The runner the operator is given drives each job's coroutine on the graph's thread, step by
-step: a settle step resumes it, so the job's result reaches the graph within the step, as a
-wave of its own.
+RUNNER, which the trace runner gives every graph it builds or restores (graphrefly-py:D36),
+drives each job's coroutine on the graph's thread, step by step: a settle step resumes it, so
+the job's result reaches the graph within the step, as a wave of its own.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from typing import Any
 
 from graphrefly import Graph, Recipe, RecipeContext, State
 from graphrefly import operators as op
-from graphrefly.operators import async_recipes
 
 JOB_REF = "trace.job"
 JOB_OPTIONS = ("into", "aborts", "throwsOn")
@@ -145,7 +144,6 @@ def _build(g: Any, deps: list[Any], args: dict[str, Any], kit: Any, name: str) -
         g,
         deps[0],
         _job_callback(config, g),
-        runner=RUNNER,
         name=name,
         recipe=Recipe(JOB_REF, config),
     )
@@ -169,4 +167,4 @@ def _job_factory(config: dict[str, Any], at: RecipeContext) -> Any:
 
 BUILD = {"latestAsync": _build}
 STEPS = {"resolve": _settle, "reject": _settle}
-RESTORE = {**async_recipes(RUNNER), JOB_REF: _job_factory}
+RESTORE = {JOB_REF: _job_factory}
