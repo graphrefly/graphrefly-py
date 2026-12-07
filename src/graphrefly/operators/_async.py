@@ -11,6 +11,10 @@ and the lifetime's close each take that right from the job that holds it: its si
 aborted, its runner task cancelled, and what it resolves or fails with afterwards is ignored. A
 job that has published is done and is not aborted afterwards.
 
+A host that closes the graph's reentry queue cancels the job on purpose too, without the
+operator being told (graphrefly-py:D32, D36): the job publishes nothing, the input stays pending,
+and the operator waits for its next input, or, after its source's COMPLETE, does not complete.
+
 The input a job is pending for is private state, ``{"pending": [v] or [], "sourceDone": bool}``,
 which a checkpoint saves; a restored operator calls f again for it, with a new signal, while its
 source still holds that input (R-checkpoint@3).

@@ -206,7 +206,9 @@ Return this graph's owner-thread async re-entry queue.
 A graph given ``queued_runner(runner)`` puts its jobs' results here, and the host
 applies them with ``drain()`` on the graph's thread (graphrefly-py:D36). Closing it
 cancels the jobs under way and drops the results that wait; the graph then has a new
-queue, which the next job of any of its async nodes uses.
+queue, which the next job of any of its async nodes uses. A node whose job was
+cancelled this way sends nothing for it, as for any job cancelled on purpose
+(graphrefly-py:D32): it waits for its next input or activation.
 
 Source: `src/graphrefly/_facade.py:1157`
 
@@ -218,4 +220,4 @@ checkpoint() -> GraphCheckpoint
 
 Capture this graph at a wave boundary as strict JSON (R-checkpoint).
 
-Source: `src/graphrefly/_facade.py:1177`
+Source: `src/graphrefly/_facade.py:1179`

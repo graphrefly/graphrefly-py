@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterable, Awaitable, Callable
-from threading import Thread, get_ident
+from threading import Event, Thread, get_ident
 from typing import Any
 
 import pytest
@@ -425,3 +425,48 @@ def test_a_restored_latest_async_goes_on_after_the_queue_was_closed() -> None:
         runner.join()
         assert restored.reentry_queue().drain() >= 1
     assert _data(seen)[-1] == 40
+
+
+def test_a_job_under_way_when_the_queue_closes_is_dropped_and_the_node_goes_on() -> None:
+    """The close is a cancellation on purpose (graphrefly-py:D32): the job's late result goes
+    to no queue, the node sends nothing for it, and its next input's job publishes."""
+
+    started, release = Event(), Event()
+
+    async def gated(value: int) -> int:
+        if value == 1:
+            started.set()
+            release.wait(5)
+        return value * 10
+
+    runner = _Threaded()
+    g = Graph(runner=graphrefly.queued_runner(runner))
+    s = g.state(1, name="s")
+    x = op.latest_async(g, s, lambda value, _signal: gated(value), name="x")
+    seen: list[Message[Any]] = []
+    with x.subscribe(seen.extend):
+        assert started.wait(5)
+        first = g.reentry_queue()
+        first.close()  # while the job for 1 runs
+        release.set()
+        runner.join()
+        assert runner.errors == []
+        assert first.pending_count == 0
+        assert g.reentry_queue().pending_count == 0
+        assert _data(seen) == []
+        s.set(2)
+        runner.join()
+        assert g.reentry_queue().drain() == 1
+    assert _data(seen) == [20]
+
+
+def test_an_activation_on_a_closed_graph_starts_no_job_and_makes_no_queue() -> None:
+    runner = _Threaded()
+    g = Graph(runner=graphrefly.queued_runner(runner))
+    from_awaitable(g, _seven, name="x")
+    g.close()
+    # Below the facade, which refuses every request on a closed graph.
+    g._kernel.subscribe("late", "x")
+    assert runner.threads == []
+    assert g._reentry_queue is None
+    assert g._kernel.get("x").ended is None  # and the node is not ended for it

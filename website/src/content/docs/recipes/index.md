@@ -43,4 +43,6 @@ graph.reentry_queue().drain()  # on the graph owner thread
 ```
 
 Closing the queue cancels the jobs under way and drops the results that wait.
-The graph then has a new queue, and the next job of any async node uses it.
+The graph then has a new queue, and the next job of any async node uses it. A
+node whose job was cancelled this way sends nothing for it and waits for its
+next input or activation.

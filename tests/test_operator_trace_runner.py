@@ -282,8 +282,9 @@ def test_two_adapters_cannot_each_give_the_graphs_runner(tmp_path: Path) -> None
     """Every graph of a trace has one runner (graphrefly-py:D36): a second adapter that
     gives another is refused when the adapters are loaded, not taken by file order."""
 
-    (tmp_path / "a.py").write_text("RUNNER = object()\nBUILD = {}\n")
-    (tmp_path / "b.py").write_text("RUNNER = object()\nBUILD = {}\n")
+    # The same object in both: any second RUNNER is refused, not only another one.
+    (tmp_path / "a.py").write_text("RUNNER = len\nBUILD = {}\n")
+    (tmp_path / "b.py").write_text("RUNNER = len\nBUILD = {}\n")
     try:
         with pytest.raises(RuntimeError, match=r"a\.py and b\.py each give a RUNNER"):
             ot._load_adapters(tmp_path)
