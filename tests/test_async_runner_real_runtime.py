@@ -16,7 +16,6 @@ def test_trio_runner_real_nursery_is_caller_owned_smoke() -> None:
     trio = pytest.importorskip("trio")
 
     async def main() -> None:
-        graph = Graph()
         seen: list[Message[object]] = []
 
         async def work() -> int:
@@ -24,9 +23,9 @@ def test_trio_runner_real_nursery_is_caller_owned_smoke() -> None:
             return 31
 
         async with trio.open_nursery() as nursery:
+            graph = Graph(runner=trio_runner(nursery))
             node = from_awaitable(
                 graph,
-                trio_runner(nursery),
                 work,
                 name="real_trio_source",
             )
@@ -46,7 +45,6 @@ def test_anyio_runner_real_task_group_is_caller_owned_smoke() -> None:
     anyio = pytest.importorskip("anyio")
 
     async def main() -> None:
-        graph = Graph()
         seen: list[Message[object]] = []
 
         async def values():
@@ -56,9 +54,9 @@ def test_anyio_runner_real_task_group_is_caller_owned_smoke() -> None:
             yield "b"
 
         async with anyio.create_task_group() as task_group:
+            graph = Graph(runner=anyio_runner(task_group))
             node = from_async_iter(
                 graph,
-                anyio_runner(task_group),
                 values,
                 name="real_anyio_source",
             )

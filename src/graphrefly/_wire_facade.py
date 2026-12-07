@@ -153,8 +153,9 @@ def frame_source(
     Its default local name is ``frameSource`` with a numeric suffix when occupied.
 
     At each activation it calls ``open(deliver)``, and what that returns is called when
-    the lifetime closes. Each ``deliver(frame)`` on the graph's owner thread is one wave;
-    a transport on another thread re-enters through ``Graph.reentry_queue``.
+    the lifetime closes. Each ``deliver(frame)`` is one wave and runs on the graph's owner
+    thread: a transport on another thread hands its frames to that thread itself, and a
+    ``deliver`` called from another thread is refused.
     """
 
     _reject_async_callable(open)
