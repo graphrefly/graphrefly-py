@@ -437,16 +437,19 @@ class Kit:
 type Build = Callable[[Graph, list[Node[Any]], dict[str, Any], Kit, str], Node[Any]]
 
 
-def _load_adapters() -> tuple[dict[str, Build], dict[str, Any], dict[str, Any], Any]:
+def _load_adapters(
+    folder: Path | None = None,
+) -> tuple[dict[str, Build], dict[str, Any], dict[str, Any], Any]:
     """Each file in scripts/trace_ops maps its family's contract operators to the package's:
     BUILD (op -> build), and optionally STEPS (step kind -> handler), RESTORE (registry
-    entries) and RUNNER, the runner every graph of a trace is given (graphrefly-py:D36)."""
+    entries) and RUNNER, the runner every graph of a trace is given (graphrefly-py:D36); one
+    adapter gives it, since a graph has one."""
 
     builds: dict[str, Build] = {}
     steps: dict[str, Any] = {}
     restore: dict[str, Any] = {}
     runner: Any = None
-    folder = Path(__file__).resolve().parent / "trace_ops"
+    folder = folder or Path(__file__).resolve().parent / "trace_ops"
     for path in sorted(folder.glob("*.py")):
         if path.name.startswith("_"):
             continue
@@ -458,7 +461,11 @@ def _load_adapters() -> tuple[dict[str, Build], dict[str, Any], dict[str, Any], 
         builds.update(getattr(module, "BUILD", {}))
         steps.update(getattr(module, "STEPS", {}))
         restore.update(getattr(module, "RESTORE", {}))
-        runner = getattr(module, "RUNNER", runner)
+        if hasattr(module, "RUNNER"):
+            if runner is not None and module.RUNNER is not runner:
+                msg = f"{path.name} gives a second RUNNER; a trace's graphs have one runner"
+                raise RuntimeError(msg)
+            runner = module.RUNNER
     return builds, steps, restore, runner
 
 

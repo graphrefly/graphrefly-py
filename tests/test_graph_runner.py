@@ -151,7 +151,27 @@ def test_a_graph_without_a_runner_refuses_an_async_node_when_it_is_built(
     with pytest.raises(GraphReflyValueError, match=r"Graph\(runner=\.\.\.\)") as refused:
         build(g)
     assert where in str(refused.value)
-    assert g.find("x") is None
+    # Nothing of the refused node is left: at most the state the build made for it to read.
+    assert [row["id"] for row in g.describe()] in ([], ["s"])
+    assert g.state(name="x").name == "x"
+
+
+def test_a_closed_graph_says_so_before_it_says_it_has_no_runner() -> None:
+    g = Graph()
+    s = g.state(3, name="s")
+    g.close()
+    http = _Http()
+    builds: list[Callable[[], Any]] = [
+        lambda: from_awaitable(g, _seven),
+        lambda: from_async_iter(g, _values),
+        lambda: async_node(g, [s], _double),
+        lambda: from_http(g, "https://example.test", driver=http),
+        lambda: from_sse(g, "https://example.test", stream_driver=http),
+        lambda: op.latest_async(g, s, _f),
+    ]
+    for build in builds:
+        with pytest.raises(GraphReflyRuntimeError, match="closed"):
+            build()
 
 
 def test_no_node_takes_a_runner_of_its_own() -> None:
@@ -197,8 +217,8 @@ def test_async_recipes_and_wrap_runner_are_gone() -> None:
     assert "queued_runner" in graphrefly.__all__
 
 
-def _saved_latest_async(runner: Any) -> tuple[Any, dict[str, Any]]:
-    g = Graph(runner=runner, clock=ManualClock())
+def _saved_latest_async(runner: Any, clock: Any = None) -> tuple[Any, dict[str, Any]]:
+    g = Graph(runner=runner, clock=clock)
     s = g.state(1, name="s")
     op.latest_async(g, s, _f, name="x", recipe=Recipe("f"))
     return g.checkpoint(), {**op.OPERATOR_RECIPES, "f": lambda _config, _at: _f}
@@ -227,9 +247,11 @@ def test_a_restore_without_a_runner_refuses_a_latest_async() -> None:
 
 
 def test_a_checkpoint_holds_neither_the_clock_nor_the_runner() -> None:
-    with_both, _ = _saved_latest_async(_Eager())
-    other, _ = _saved_latest_async(_Threaded())
-    assert json.dumps(with_both, sort_keys=True) == json.dumps(other, sort_keys=True)
+    with_both, _ = _saved_latest_async(_Eager(), ManualClock())
+    other_runner_no_clock, _ = _saved_latest_async(_Threaded())
+    assert json.dumps(with_both, sort_keys=True) == json.dumps(
+        other_runner_no_clock, sort_keys=True
+    )
     text = json.dumps(with_both)
     assert "runner" not in text and "clock" not in text
 
@@ -262,6 +284,7 @@ def test_a_runner_not_said_to_be_queued_still_fails_on_another_thread() -> None:
     assert len(runner.errors) == 1
     assert isinstance(runner.errors[0], GraphReflyRuntimeError)
     assert "owner thread" in str(runner.errors[0])
+    assert "queued_runner(runner)" in str(runner.errors[0])
 
 
 def test_a_restore_takes_a_queued_runner_and_drains_its_own_queue() -> None:

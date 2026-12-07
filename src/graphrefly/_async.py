@@ -404,7 +404,10 @@ class _AsyncCompletionGate:
 
     def _can_reenter(self, should_apply: _CompletionPredicate | None = None) -> bool:
         if get_ident() != self._owner_thread:
-            msg = "async runner completion must re-enter GraphReFly on the graph owner thread"
+            msg = (
+                "async runner completion must re-enter GraphReFly on the graph owner thread;"
+                " give a runner whose jobs finish on another thread as queued_runner(runner)"
+            )
             raise GraphReflyRuntimeError(msg)
         if self._closed or self._lifetime.is_closed():
             return False
@@ -964,6 +967,7 @@ def _runner_of(where: str, graph: Graph) -> tuple[AsyncRunner, GraphReentryQueue
     """The graph's runner for a node built now, and the graph's reentry queue when the
     runner was given as queued; a graph without a runner refuses the node (graphrefly-py:D36)."""
 
+    graph._check_thread()
     runner = graph._runner
     if runner is None:
         msg = (

@@ -9,7 +9,7 @@ description: "Say that ``runner`` finishes its jobs on another thread than the g
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_async.py:901`
+**Source:** `src/graphrefly/_async.py:904`
 
 ## Signature
 

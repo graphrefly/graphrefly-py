@@ -119,6 +119,7 @@ def category_for(name: str, obj: Any) -> str:
         "from_awaitable",
         "from_http",
         "from_sse",
+        "queued_runner",
         "trio_runner",
     }:
         return "Async and Network"

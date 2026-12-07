@@ -276,3 +276,15 @@ def test_the_report_is_refused_while_the_traces_it_would_name_are_uncommitted(
     traces.write_text("")
     with pytest.raises(SystemExit, match="uncommitted changes"):
         ot.report(tmp_path)
+
+
+def test_two_adapters_cannot_each_give_the_graphs_runner(tmp_path: Path) -> None:
+    """Every graph of a trace has one runner (graphrefly-py:D36): a second adapter that
+    gives another is refused when the adapters are loaded, not taken by file order."""
+
+    (tmp_path / "a.py").write_text("RUNNER = object()\nBUILD = {}\n")
+    (tmp_path / "b.py").write_text("RUNNER = object()\nBUILD = {}\n")
+    with pytest.raises(RuntimeError, match="RUNNER"):
+        ot._load_adapters(tmp_path)
+    (tmp_path / "b.py").write_text("BUILD = {}\n")
+    assert ot._load_adapters(tmp_path)[3] is not None

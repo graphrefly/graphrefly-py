@@ -223,7 +223,7 @@ def test_trio_runner_uses_caller_owned_nursery_start_soon(monkeypatch):
     assert FakeCancelScope.instances[-1].cancel_calls == 1
 
 
-def test_anyio_runner_wraps_reentry_queue_without_owning_task_group(monkeypatch):
+def test_queued_anyio_runner_drains_through_the_graphs_queue_without_owning_task_group(monkeypatch):
     install_fake_cancel_scope_module(monkeypatch, "anyio")
     task_group = FakeStartSoonOwner()
     graph = Graph(runner=queued_runner(anyio_runner(task_group)))
@@ -245,7 +245,7 @@ def test_anyio_runner_wraps_reentry_queue_without_owning_task_group(monkeypatch)
     assert ("DATA", 11) in seen
 
 
-def test_trio_runner_wraps_reentry_queue_without_owning_nursery(monkeypatch):
+def test_queued_trio_runner_drains_through_the_graphs_queue_without_owning_nursery(monkeypatch):
     install_fake_cancel_scope_module(monkeypatch, "trio")
     nursery = FakeStartSoonOwner()
     graph = Graph(runner=queued_runner(trio_runner(nursery)))

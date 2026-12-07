@@ -192,10 +192,6 @@ export const apiSidebar = [
         "link": "/api/pullable_of"
       },
       {
-        "label": "queued_runner",
-        "link": "/api/queued_runner"
-      },
-      {
         "label": "restartable",
         "link": "/api/restartable-function"
       },
@@ -283,6 +279,10 @@ export const apiSidebar = [
       {
         "label": "from_sse",
         "link": "/api/from_sse"
+      },
+      {
+        "label": "queued_runner",
+        "link": "/api/queued_runner"
       },
       {
         "label": "trio_runner",

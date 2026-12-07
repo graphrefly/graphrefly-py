@@ -61,7 +61,6 @@ Update Python docstrings or exports, then rerun `pnpm --dir website docs:gen`.
 - [`pause_control`](/api/pause_control/)
 - [`pullable`](/api/pullable-function/)
 - [`pullable_of`](/api/pullable_of/)
-- [`queued_runner`](/api/queued_runner/)
 - [`restartable`](/api/restartable-function/)
 - [`restartable_of`](/api/restartable_of/)
 
@@ -86,6 +85,7 @@ Update Python docstrings or exports, then rerun `pnpm --dir website docs:gen`.
 - [`from_awaitable`](/api/from_awaitable/)
 - [`from_http`](/api/from_http/)
 - [`from_sse`](/api/from_sse/)
+- [`queued_runner`](/api/queued_runner/)
 - [`trio_runner`](/api/trio_runner/)
 
 ## Exceptions
