@@ -9,7 +9,7 @@ description: "The receiving end of a transport, as a node with no dependencies."
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_wire_facade.py:145`
+**Source:** `src/graphrefly/_wire_facade.py:146`
 
 ## Signature
 
@@ -27,3 +27,6 @@ At each activation it calls ``open(deliver)``, and what that returns is called w
 the lifetime closes. Each ``deliver(frame)`` is one wave and runs on the graph's owner
 thread: a transport on another thread hands its frames to that thread itself, and a
 ``deliver`` called from another thread is refused.
+
+A checkpoint does not carry it: a capture refuses the node as ``not restorable: &lt;id>:
+a live connection is not restored``.

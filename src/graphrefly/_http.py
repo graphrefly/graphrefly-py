@@ -19,6 +19,7 @@ from graphrefly._async import (
     _settle_async_error,
     _start_async,
 )
+from graphrefly._checkpoint import LIVE_CONNECTION
 from graphrefly._facade import (
     Graph,
     Node,
@@ -137,6 +138,9 @@ def from_http(
 
     Its default local name is ``fromHttp`` with a numeric suffix when occupied. The call is
     a job of the graph's runner (``Graph(runner=...)``).
+
+    A checkpoint does not carry it, so the request and its headers reach none: a capture
+    refuses the node as ``not restorable: <id>: a live connection is not restored``.
     """
 
     request = _normalize_http_request(request_or_url)
@@ -168,6 +172,7 @@ def from_http(
         graph._source(
             graph._module_name(name, "fromHttp"),
             lambda ctx: _start_async(graph, ctx, runner, body),
+            refusal=LIVE_CONNECTION,
         ),
     )
 
@@ -183,6 +188,9 @@ def from_sse(
 
     Its default local name is ``fromSse`` with a numeric suffix when occupied. The stream
     is a job of the graph's runner (``Graph(runner=...)``).
+
+    A checkpoint does not carry it, so the request and its headers reach none: a capture
+    refuses the node as ``not restorable: <id>: a live connection is not restored``.
     """
 
     request = _sse_request_to_http_stream_request(_normalize_http_request(request_or_url))
@@ -273,6 +281,7 @@ def from_sse(
         graph._source(
             graph._module_name(name, "fromSse"),
             lambda ctx: _start_async(graph, ctx, runner, body),
+            refusal=LIVE_CONNECTION,
         ),
     )
 

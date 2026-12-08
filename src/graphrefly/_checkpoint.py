@@ -126,6 +126,25 @@ def _received(graph: Graph, node_id: str, deps: Sequence[str]) -> list[dict[str,
     return out
 
 
+LIVE_CONNECTION: Final = "a live connection is not restored"
+_NOT_RESTORABLE: Final = "notRestorable"
+
+
+def not_restorable_recipe(reason: str) -> dict[str, object]:
+    """What a factory puts where its node's recipe goes when a checkpoint does not carry
+    the node: the reason a capture gives (graphrefly-py:D39). It is not a recipe: it has no
+    reference, and it leaves with the definition it is part of."""
+
+    return {_NOT_RESTORABLE: reason}
+
+
+def refusal(recipe_value: object) -> str | None:
+    """The reason of a node built as not restorable, or None for any other node."""
+
+    reason = recipe_value.get(_NOT_RESTORABLE) if isinstance(recipe_value, dict) else None
+    return reason if isinstance(reason, str) and reason else None
+
+
 def _reference(recipe_value: object) -> str | None:
     """A recipe's reference, a non-empty string, or None where it has none."""
 
@@ -183,6 +202,9 @@ def capture(graph: Graph) -> Checkpoint:
             _check(node_id, recipe_value["config"], "its recipe config is not JSON")
         if recipe_value is None:
             raise _not_restorable(node_id, "local-only, built or replaced without a recipe")
+        marked = refusal(recipe_value)
+        if marked is not None:
+            raise _not_restorable(node_id, marked)  # its factory's reason (D39)
         if _reference(recipe_value) is None:
             raise _not_restorable(node_id, "missing recipe")
         _check(node_id, recipe_value, "its recipe config is not JSON")

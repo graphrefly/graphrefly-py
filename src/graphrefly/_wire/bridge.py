@@ -14,7 +14,8 @@ A group carries a fixed set of edges from a sender graph to a receiver graph.
 
 Names follow the reference module in Python casing: ``wire_edge_group_out``,
 ``wire_edge_group_in``, ``frame_source``, ``frame_sink``. Bridge nodes carry no recipe,
-so a checkpoint treats them as local-only (R-bridge does not cover checkpoints).
+so a checkpoint treats them as local-only (R-bridge does not cover checkpoints); a
+``frame_source`` may be given the reason a capture refuses it for (graphrefly-py:D39).
 """
 
 from __future__ import annotations
@@ -194,15 +195,17 @@ def frame_source(
     node_id: str,
     open_: Callable[[Callable[[object], None]], Callable[[], object] | None],
     guard: Guard = _same,
+    recipe: object = None,
 ) -> str:
     """The receiving end: a node with no dependencies whose setup calls
     ``open_(deliver)`` and returns what it returns as the lifetime's cleanup. Each
-    ``deliver(frame)`` is a late output, so one wave."""
+    ``deliver(frame)`` is a late output, so one wave. ``recipe`` is what the caller
+    puts where the node's recipe goes."""
 
     def setup(ctx: Ctx) -> Callable[[], object] | None:
         return open_(lambda frame: ctx.down([(DATA, frame)]))
 
-    g.node(node_id, [], guard(lambda ctx: None), setup=setup)
+    g.node(node_id, [], guard(lambda ctx: None), setup=setup, recipe=recipe)
     return node_id
 
 

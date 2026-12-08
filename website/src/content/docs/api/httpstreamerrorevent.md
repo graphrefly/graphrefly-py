@@ -9,7 +9,7 @@ description: "Streaming driver event carrying a host-side stream error."
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_http.py:80`
+**Source:** `src/graphrefly/_http.py:81`
 
 ## Signature
 

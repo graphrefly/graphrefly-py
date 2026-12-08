@@ -1050,7 +1050,10 @@ class Graph:
             # replace a batch body dropped or the kernel refused leaves them as they are.
             getattr(definition.fn, _AUTHORED, None),
             getattr(definition.setup, _AUTHORED, None),
-            None if not isinstance(recipe, dict) else Recipe(recipe["ref"], recipe.get("config")),
+            # A node built as not restorable carries a reason there, not a recipe (D39).
+            None
+            if not isinstance(recipe, dict) or _checkpoint.refusal(recipe) is not None
+            else Recipe(recipe["ref"], recipe.get("config")),
             definition.complete,
             definition.error,
             definition.invalidate,
@@ -1230,11 +1233,14 @@ class Graph:
         quiet: bool = False,
         recipe: Recipe | None = None,
         sugar: str | None = None,
+        refusal: str | None = None,
     ) -> Node[Any]:
         ids = [self._node_id(dep) for dep in deps]
         self._check_required(name or "node", recipe)
         node_id = self._new_id(name)
         kernel_recipe = _kernel_recipe(recipe, sugar)
+        if kernel_recipe is None and refusal is not None:
+            kernel_recipe = _checkpoint.not_restorable_recipe(refusal)
         guarded = _guard_fn(fn, callback)
         guarded_setup = _guard_setup(kernel_setup, setup)
 
@@ -1258,14 +1264,17 @@ class Graph:
         self,
         name: str | None,
         start: Callable[[_k.Ctx], Callable[[], None] | None],
+        *,
+        refusal: str | None = None,
     ) -> Node[Any]:
         """A dependency-free node whose setup starts host work at each activation and
-        whose cleanup stops it; the work sends its results as later waves."""
+        whose cleanup stops it; the work sends its results as later waves. With
+        ``refusal`` a capture refuses the node for that reason (graphrefly-py:D39)."""
 
         def run(ctx: _k.Ctx) -> None:
             return None
 
-        return self._add_node(name, [], run, None, None, kernel_setup=start)
+        return self._add_node(name, [], run, None, None, kernel_setup=start, refusal=refusal)
 
     def _register(self, node: Node[Any]) -> Node[Any]:
         self._nodes[node.name] = node

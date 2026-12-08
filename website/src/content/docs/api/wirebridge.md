@@ -9,7 +9,7 @@ description: "A wire bridge: the envelope layer between frames and canonical pro
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_wire_facade.py:238`
+**Source:** `src/graphrefly/_wire_facade.py:248`
 
 ## Signature
 
@@ -51,4 +51,4 @@ release() -> None
 
 Stop the bridge and its ack drivers; later facts change nothing.
 
-Source: `src/graphrefly/_wire_facade.py:278`
+Source: `src/graphrefly/_wire_facade.py:288`

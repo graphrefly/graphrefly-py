@@ -9,7 +9,7 @@ description: "Host-driver HTTP request material for Python network source adapte
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_http.py:37`
+**Source:** `src/graphrefly/_http.py:38`
 
 ## Signature
 

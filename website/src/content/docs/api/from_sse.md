@@ -9,7 +9,7 @@ description: "Create an SSE source over a host-supplied HTTP byte-stream driver.
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_http.py:175`
+**Source:** `src/graphrefly/_http.py:180`
 
 ## Signature
 
@@ -23,3 +23,6 @@ Create an SSE source over a host-supplied HTTP byte-stream driver.
 
 Its default local name is ``fromSse`` with a numeric suffix when occupied. The stream
 is a job of the graph's runner (``Graph(runner=...)``).
+
+A checkpoint does not carry it, so the request and its headers reach none: a capture
+refuses the node as ``not restorable: &lt;id>: a live connection is not restored``.
