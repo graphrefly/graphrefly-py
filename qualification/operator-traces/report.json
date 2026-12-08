@@ -2,7 +2,7 @@
  "package": "graphrefly-py",
  "root_commit": "74a0239ed1cb936fbfd22c9f55e0667e287f0606",
  "traces_sha256": "e4786d556a67c3611abf0a7d4bd8297b780faed3d7a451fd7feead21d9f82f0a",
- "source_revision": "c36524c512b4533173a136d1464805925d2efcec",
+ "source_revision": "09658cf51c0fd30edeec18a7987bda9108df1eda",
  "operators_shipped": [
   "auditTime",
   "buffer",
