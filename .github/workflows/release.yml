@@ -59,7 +59,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: graphrefly/graphrefly
-          ref: e0b4383af15bdfbf3b522dab7f35fdcfa42a460f
+          ref: 74a0239ed1cb936fbfd22c9f55e0667e287f0606
           path: graphrefly
           sparse-checkout: spec/fixtures
 
