@@ -9,7 +9,7 @@ description: "Return the installed Python package version."
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_facade.py:1433`
+**Source:** `src/graphrefly/_facade.py:1435`
 
 ## Signature
 

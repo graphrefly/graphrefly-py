@@ -836,8 +836,10 @@ class Graph:
         """Create or decorate a value-level node over dependencies.
 
         Python sugar, not protocol: it runs once every dependency has a value and
-        recomputes when a dependency sent DATA in the wave. A ``recipe`` makes it
-        restorable: its factory gives this value-level callback again.
+        recomputes when a dependency sent DATA in the wave. It is the ``derived`` of the
+        root's operator contracts (O-derived@2): it takes one dependency at least, and one
+        given none is refused when it is built, as one given a node twice is (O-common@2).
+        A ``recipe`` makes it restorable: its factory gives this value-level callback again.
         """
 
         self._check_thread()
@@ -845,7 +847,7 @@ class Graph:
         dep_list = list(deps)
         if callback is None:
             return lambda fn: self.derived(dep_list, fn, name or fn.__name__, recipe=recipe)
-        # derived is the operator of O-derived (graphrefly-py:D30): one input at least, each
+        # derived is the operator of O-derived@2 (graphrefly-py:D30): one input at least, each
         # distinct (O-common@2), and a callable function, refused when it is built, after
         # its name is checked.
         if name is not None:
