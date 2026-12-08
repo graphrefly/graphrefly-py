@@ -99,11 +99,12 @@ the root commit and this package's commit, so it refuses while either has uncomm
   the first in creation order, a reason of what is not JSON before a missing recipe: a
   local-only node (no recipe), a recipe without a reference, private state or values that
   are not JSON. `from_http`, `from_sse` and `frame_source` take no recipe and are refused
-  as `a live connection is not restored`, so no request header reaches a checkpoint; a
-  graph that requires recipes refuses them when they are built. `from_awaitable`,
-  `from_async_iter` and `async_node` take no recipe either and are local-only, and the
-  wire edge groups, the wire bridge and its ack driver are refused for what they hold
-  that is not JSON (graphrefly-py:D39). An ended node saves only its values and terminal. A restore names a missing
+  as `a live connection is not restored`, or for a value they hold that is not JSON, so
+  no request header reaches a checkpoint; a graph that requires recipes refuses them when
+  they are built. `from_awaitable`, `from_async_iter` and `async_node` take no recipe
+  either and are local-only. The wire edge groups, the wire bridge and its ack driver
+  carry no recipe and hold values or private state that are not JSON, and are refused for
+  the one or the other (graphrefly-py:D39). An ended node saves only its values and terminal. A restore names a missing
   recipe's reference (R-checkpoint@3). `Graph(require_recipe=True)` refuses a computed node
   or replace without a recipe when it is asked for (graphrefly-py:D27); a restore asks for
   it again with the same keyword.

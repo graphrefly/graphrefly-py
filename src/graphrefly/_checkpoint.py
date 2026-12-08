@@ -139,9 +139,12 @@ def not_restorable_recipe(reason: str) -> dict[str, object]:
 
 
 def refusal(recipe_value: object) -> str | None:
-    """The reason of a node built as not restorable, or None for any other node."""
+    """The reason of a node built as not restorable, or None for any other node. A recipe
+    with a reference is a recipe, whatever else it holds."""
 
-    reason = recipe_value.get(_NOT_RESTORABLE) if isinstance(recipe_value, dict) else None
+    if not isinstance(recipe_value, dict) or _reference(recipe_value) is not None:
+        return None
+    reason = recipe_value.get(_NOT_RESTORABLE)
     return reason if isinstance(reason, str) and reason else None
 
 

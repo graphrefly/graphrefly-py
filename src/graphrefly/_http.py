@@ -140,7 +140,8 @@ def from_http(
     a job of the graph's runner (``Graph(runner=...)``).
 
     A checkpoint does not carry it, so the request and its headers reach none: a capture
-    refuses the node as ``not restorable: <id>: a live connection is not restored``.
+    refuses the node as ``not restorable: <id>: a live connection is not restored``, or,
+    once it holds a response, for its retained values, which are not JSON.
     """
 
     request = _normalize_http_request(request_or_url)
@@ -190,7 +191,8 @@ def from_sse(
     is a job of the graph's runner (``Graph(runner=...)``).
 
     A checkpoint does not carry it, so the request and its headers reach none: a capture
-    refuses the node as ``not restorable: <id>: a live connection is not restored``.
+    refuses the node as ``not restorable: <id>: a live connection is not restored``, or,
+    once it holds an event, for its retained values, which are not JSON.
     """
 
     request = _sse_request_to_http_stream_request(_normalize_http_request(request_or_url))

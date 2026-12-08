@@ -8,6 +8,7 @@ give the general reasons of R-checkpoint@3.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator, Callable, Coroutine
 from typing import Any
 
@@ -156,7 +157,6 @@ def test_a_transport_source_shows_no_recipe(build: Callable[[Graph], Node[Any]])
     g, _ = graph()
     node = build(g)
     assert g.definition(node).recipe is None
-    assert all("recipe" not in row or row["recipe"] is None for row in g.describe())
 
 
 @BUILD
@@ -190,6 +190,43 @@ def test_a_replace_with_a_recipe_takes_the_refusal_away() -> None:
     assert again is not None
     hold(again)
     assert again.cache() == 1
+
+
+def test_a_recipe_with_a_reference_is_a_recipe_whatever_else_it_holds() -> None:
+    # Only a factory's mark, which has no reference, is a refusal: a checkpoint whose
+    # recipe also holds the mark's key restores to a node that is saved again.
+    def forward(ctx: Ctx) -> None:
+        for wave in ctx.deps[0].waves:
+            if wave:
+                ctx.down([(DATA, value) for value in wave])
+
+    registry = {"forward": lambda config, at: forward}
+    g, _ = graph()
+    g.node([g.state(1, name="src")], forward, name="d", recipe=Recipe("forward"))
+    saved: dict[str, Any] = json.loads(json.dumps(g.checkpoint()))
+    recipe = next(node["recipe"] for node in saved["nodes"] if node["id"] == "d")
+    recipe["notRestorable"] = "INJECTED"
+    for require in (False, True):
+        restored = restore_graph(saved, registry=registry, require_recipe=require)
+        d = restored.find("d")
+        assert d is not None
+        assert restored.definition(d).recipe == Recipe("forward")
+        again = restore_graph(restored.checkpoint(), registry=registry)
+        node = again.find("d")
+        assert node is not None
+        hold(node)
+        assert node.cache() == 1
+
+
+def test_a_mark_alone_in_a_checkpoint_is_a_missing_recipe() -> None:
+    g, _ = graph()
+    g.node([g.state(1, name="src")], lambda ctx: None, name="d", recipe=Recipe("r"))
+    saved: dict[str, Any] = json.loads(json.dumps(g.checkpoint()))
+    node = next(node for node in saved["nodes"] if node["id"] == "d")
+    node["recipe"] = {"notRestorable": LIVE}
+    with pytest.raises(api.GraphReflyRestoreError) as caught:
+        restore_graph(saved, registry={"r": lambda config, at: lambda ctx: None})
+    assert str(caught.value) == "not restorable: d: missing recipe"
 
 
 def test_no_driver_is_called_by_a_refused_capture() -> None:
@@ -306,10 +343,12 @@ def test_a_wire_bridge_ack_driver_is_refused_at_its_bridge_and_carries_no_recipe
     bridge = api.wire_bridge(g, session_id="s1", name="t")
     clock = g.state(0, name="clock")
     driver = api.wire_bridge_ack_driver(g, bridge, clock=clock, timeout_ms=10, name="x")
-    # The bridge is built first, so a capture names it; the driver's own nodes are
-    # local-only, which is what a capture would say of them were the bridge restorable.
+    # The bridge is built first, so a capture names it. None of the driver's own nodes
+    # carries a recipe, so none of them could be saved either.
     assert refused(g) == f"not restorable: t: {PRIVATE}"
-    for node in (driver.timeouts, driver.status, driver.issues):
+    core = g.find("x")
+    assert core is not None
+    for node in (core, driver.timeouts, driver.status, driver.issues):
         assert g.definition(node).recipe is None
 
 

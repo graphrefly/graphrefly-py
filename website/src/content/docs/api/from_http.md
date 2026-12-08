@@ -25,4 +25,5 @@ Its default local name is ``fromHttp`` with a numeric suffix when occupied. The 
 a job of the graph's runner (``Graph(runner=...)``).
 
 A checkpoint does not carry it, so the request and its headers reach none: a capture
-refuses the node as ``not restorable: &lt;id>: a live connection is not restored``.
+refuses the node as ``not restorable: &lt;id>: a live connection is not restored``, or,
+once it holds a response, for its retained values, which are not JSON.

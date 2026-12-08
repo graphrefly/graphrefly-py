@@ -159,7 +159,8 @@ def frame_source(
     ``deliver`` called from another thread is refused.
 
     A checkpoint does not carry it: a capture refuses the node as ``not restorable: <id>:
-    a live connection is not restored``.
+    a live connection is not restored``, or, while it holds a frame that is not JSON, for
+    its retained values.
     """
 
     _reject_async_callable(open)

@@ -29,4 +29,5 @@ thread: a transport on another thread hands its frames to that thread itself, an
 ``deliver`` called from another thread is refused.
 
 A checkpoint does not carry it: a capture refuses the node as ``not restorable: &lt;id>:
-a live connection is not restored``.
+a live connection is not restored``, or, while it holds a frame that is not JSON, for
+its retained values.
