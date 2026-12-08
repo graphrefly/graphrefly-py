@@ -148,7 +148,7 @@ Return the node with this id, or ``None``; it activates nothing (R-graph-surface
 A state node comes back as its ``State``, so it can be written after a lookup or
 a restore; narrow the result with ``isinstance(node, State)``.
 
-Source: `src/graphrefly/_facade.py:1063`
+Source: `src/graphrefly/_facade.py:1060`
 
 ### `describe`
 
@@ -163,7 +163,7 @@ Every node in creation order as exactly ``&#123;"id", "kind", "deps", "quiet"&#1
 a ``ctx.rewire``'s included, while ``definition`` gives the declared ones. A
 value or a status is read from the node. It activates and runs nothing.
 
-Source: `src/graphrefly/_facade.py:1076`
+Source: `src/graphrefly/_facade.py:1073`
 
 ### `observe`
 
@@ -180,7 +180,7 @@ is observing every node ``describe`` gives. Calling the returned ``stop()`` stop
 it; nothing more is handed on after that. A callback that raises goes to the graph's
 reporter as a ``SubscriberCallbackError``, as a subscriber's does.
 
-Source: `src/graphrefly/_facade.py:1091`
+Source: `src/graphrefly/_facade.py:1088`
 
 ### `retain`
 
@@ -193,7 +193,7 @@ Hold a node active as a subscriber that ignores what it receives
 its own subscription, so a node retained twice stays active until both are
 released.
 
-Source: `src/graphrefly/_facade.py:1142`
+Source: `src/graphrefly/_facade.py:1139`
 
 ### `reentry_queue`
 
@@ -210,7 +210,7 @@ queue, which the next job of any of its async nodes uses. A node whose job was
 cancelled this way sends nothing for it, as for any job cancelled on purpose
 (graphrefly-py:D32): it waits for its next input or activation.
 
-Source: `src/graphrefly/_facade.py:1160`
+Source: `src/graphrefly/_facade.py:1157`
 
 ### `checkpoint`
 
@@ -220,4 +220,4 @@ checkpoint() -> GraphCheckpoint
 
 Capture this graph at a wave boundary as strict JSON (R-checkpoint).
 
-Source: `src/graphrefly/_facade.py:1182`
+Source: `src/graphrefly/_facade.py:1179`

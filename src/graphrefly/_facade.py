@@ -1050,10 +1050,7 @@ class Graph:
             # replace a batch body dropped or the kernel refused leaves them as they are.
             getattr(definition.fn, _AUTHORED, None),
             getattr(definition.setup, _AUTHORED, None),
-            # A node built as not restorable carries a reason there, not a recipe (D39).
-            None
-            if not isinstance(recipe, dict) or _checkpoint.refusal(recipe) is not None
-            else Recipe(recipe["ref"], recipe.get("config")),
+            None if not isinstance(recipe, dict) else Recipe(recipe["ref"], recipe.get("config")),
             definition.complete,
             definition.error,
             definition.invalidate,
@@ -1239,8 +1236,6 @@ class Graph:
         self._check_required(name or "node", recipe)
         node_id = self._new_id(name)
         kernel_recipe = _kernel_recipe(recipe, sugar)
-        if kernel_recipe is None and refusal is not None:
-            kernel_recipe = _checkpoint.not_restorable_recipe(refusal)
         guarded = _guard_fn(fn, callback)
         guarded_setup = _guard_setup(kernel_setup, setup)
 
@@ -1255,6 +1250,7 @@ class Graph:
                 quiet=quiet,
                 setup=guarded_setup,
                 recipe=kernel_recipe,
+                refusal=refusal,
             )
 
         self._call(add)

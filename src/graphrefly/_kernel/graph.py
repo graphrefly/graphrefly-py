@@ -117,6 +117,8 @@ class Definition:
     error: Policy
     invalidate: Policy
     quiet: bool
+    # Why a checkpoint does not carry the current instance, if its factory said so.
+    refusal: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +228,7 @@ class _Node:
         "private_state",
         "quiet",
         "recipe",
+        "refusal",
         "seed_deps",
         "seed_note",
         "setup",
@@ -262,6 +265,8 @@ class _Node:
         self.setup = setup
         # An opaque description of how the instance was built; stored, never read (R-node).
         self.recipe = recipe
+        # Why a checkpoint does not carry the instance; not a recipe; stored, never read.
+        self.refusal: str | None = None
         self.seed_deps: list[str] | None = (
             None if seed is None or seed.deps is None else list(seed.deps)
         )
@@ -562,8 +567,11 @@ class Graph:
         setup: Setup | None = None,
         recipe: object = None,
         seed: Seed | None = None,
+        refusal: str | None = None,
     ) -> str:
-        """Create a computed node over declared dependencies (R-node)."""
+        """Create a computed node over declared dependencies (R-node). ``refusal`` is why
+        a checkpoint does not carry the instance: it is not a recipe, so a graph that
+        requires one refuses the node all the same."""
 
         dep_ids = list(deps)
         self._check_recipe(node_id, recipe)
@@ -593,6 +601,7 @@ class Graph:
         node = _Node(node_id, dep_ids, fn, complete, error, invalidate, values, bool(quiet))
         node.setup = setup
         node.recipe = copy_data(recipe)
+        node.refusal = refusal
         self._seed_named.update(seed_deps)
         if seed is not None:
             node.ended = seed.ended
@@ -915,13 +924,15 @@ class Graph:
         *,
         setup: Setup | None = None,
         recipe: object = None,
+        refusal: str | None = None,
     ) -> None:
         """Give a computed node a new instance under the same id and subscribers.
 
         The current instance closes; the new one starts as on a first activation with
         these dependencies, function, setup and recipe; the node's policies stay. Its
         sinks receive START and the new snapshot, its dependents the snapshot as input.
-        A request: during a wave it waits until the wave ends.
+        A request: during a wave it waits until the wave ends. The old instance's
+        ``refusal`` goes with it: the new one has the one given here, or none.
         """
 
         node = self._node_of(node_id)
@@ -932,7 +943,7 @@ class Graph:
         dep_ids = list(deps)
         kept_recipe = copy_data(recipe)
         self._check_deps("replace", node, dep_ids)
-        self._request(lambda: self._replace_node(node, dep_ids, fn, setup, kept_recipe))
+        self._request(lambda: self._replace_node(node, dep_ids, fn, setup, kept_recipe, refusal))
 
     def _replace_node(
         self,
@@ -941,6 +952,7 @@ class Graph:
         fn: NodeFn,
         setup: Setup | None,
         recipe: object,
+        refusal: str | None = None,
     ) -> None:
         # Checked again when it runs: a request before it may have changed the topology
         # (two replaces in one batch body could otherwise close a cycle).
@@ -967,6 +979,7 @@ class Graph:
         node.fn = fn
         node.setup = setup
         node.recipe = recipe
+        node.refusal = refusal
         node.seed_note = _NO_VALUE
         node.seed_deps = None
         node.declared_deps = deps
@@ -1583,6 +1596,7 @@ class Graph:
             node.error_policy,
             node.invalidate_policy,
             node.quiet,
+            node.refusal,
         )
 
     def describe(self) -> list[Described]:

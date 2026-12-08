@@ -195,17 +195,17 @@ def frame_source(
     node_id: str,
     open_: Callable[[Callable[[object], None]], Callable[[], object] | None],
     guard: Guard = _same,
-    recipe: object = None,
+    refusal: str | None = None,
 ) -> str:
     """The receiving end: a node with no dependencies whose setup calls
     ``open_(deliver)`` and returns what it returns as the lifetime's cleanup. Each
-    ``deliver(frame)`` is a late output, so one wave. ``recipe`` is what the caller
-    puts where the node's recipe goes."""
+    ``deliver(frame)`` is a late output, so one wave. ``refusal`` is why a checkpoint
+    does not carry the node."""
 
     def setup(ctx: Ctx) -> Callable[[], object] | None:
         return open_(lambda frame: ctx.down([(DATA, frame)]))
 
-    g.node(node_id, [], guard(lambda ctx: None), setup=setup, recipe=recipe)
+    g.node(node_id, [], guard(lambda ctx: None), setup=setup, refusal=refusal)
     return node_id
 
 

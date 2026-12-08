@@ -20,7 +20,7 @@ from threading import get_ident
 from typing import Any
 
 from graphrefly import _kernel as _k
-from graphrefly._checkpoint import LIVE_CONNECTION, not_restorable_recipe
+from graphrefly._checkpoint import LIVE_CONNECTION
 from graphrefly._facade import (
     Array,
     Graph,
@@ -180,12 +180,11 @@ def frame_source(
             raise GraphReflyValueError(msg)
         return close
 
-    # A graph that requires recipes refuses the node as it refuses any without one: the
-    # reason of a refusal is not a recipe (graphrefly-py:D39).
-    marked = None if graph._require_recipe else not_restorable_recipe(LIVE_CONNECTION)
     _build(
         graph,
-        lambda: _bridge.frame_source(graph._kernel, node_id, kernel_open, _guard_fn, recipe=marked),
+        lambda: _bridge.frame_source(
+            graph._kernel, node_id, kernel_open, _guard_fn, refusal=LIVE_CONNECTION
+        ),
     )
     return _adopt(graph, node_id)
 

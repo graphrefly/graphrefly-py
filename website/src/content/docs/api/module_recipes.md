@@ -9,7 +9,7 @@ description: "Generated API reference for graphrefly.MODULE_RECIPES."
 
 **Kind:** attribute
 
-**Source:** `src/graphrefly/_modules.py:647`
+**Source:** `src/graphrefly/_modules.py:648`
 
 ## Value
 

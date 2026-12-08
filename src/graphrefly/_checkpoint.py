@@ -126,26 +126,9 @@ def _received(graph: Graph, node_id: str, deps: Sequence[str]) -> list[dict[str,
     return out
 
 
+# Why a capture refuses a node whose factory holds a transport open (graphrefly-py:D39).
 LIVE_CONNECTION: Final = "a live connection is not restored"
-_NOT_RESTORABLE: Final = "notRestorable"
-
-
-def not_restorable_recipe(reason: str) -> dict[str, object]:
-    """What a factory puts where its node's recipe goes when a checkpoint does not carry
-    the node: the reason a capture gives (graphrefly-py:D39). It is not a recipe: it has no
-    reference, and it leaves with the definition it is part of."""
-
-    return {_NOT_RESTORABLE: reason}
-
-
-def refusal(recipe_value: object) -> str | None:
-    """The reason of a node built as not restorable, or None for any other node. A recipe
-    with a reference is a recipe, whatever else it holds."""
-
-    if not isinstance(recipe_value, dict) or _reference(recipe_value) is not None:
-        return None
-    reason = recipe_value.get(_NOT_RESTORABLE)
-    return reason if isinstance(reason, str) and reason else None
+_LOCAL_ONLY: Final = "local-only, built or replaced without a recipe"
 
 
 def _reference(recipe_value: object) -> str | None:
@@ -204,10 +187,8 @@ def capture(graph: Graph) -> Checkpoint:
         if isinstance(recipe_value, dict) and "config" in recipe_value:
             _check(node_id, recipe_value["config"], "its recipe config is not JSON")
         if recipe_value is None:
-            raise _not_restorable(node_id, "local-only, built or replaced without a recipe")
-        marked = refusal(recipe_value)
-        if marked is not None:
-            raise _not_restorable(node_id, marked)  # its factory's reason (D39)
+            # No recipe: its factory's reason where it gave one (graphrefly-py:D39).
+            raise _not_restorable(node_id, definition.refusal or _LOCAL_ONLY)
         if _reference(recipe_value) is None:
             raise _not_restorable(node_id, "missing recipe")
         _check(node_id, recipe_value, "its recipe config is not JSON")
@@ -421,7 +402,7 @@ def _admit(checkpoint: Checkpoint) -> _Admitted:
         if not _deps_valid(node.get("deps")):
             raise _not_restorable(node_id, "invalid dependencies")
         if node.get("local"):
-            raise _not_restorable(node_id, "local-only, built or replaced without a recipe")
+            raise _not_restorable(node_id, _LOCAL_ONLY)
         if node["kind"] == "state":
             if node["deps"]:
                 raise _not_restorable(node_id, "a state cannot have dependencies")

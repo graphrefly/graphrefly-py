@@ -26,6 +26,8 @@ from graphrefly import (
     Recipe,
     restore_graph,
 )
+from graphrefly import operators as op
+from graphrefly._kernel import KernelError
 
 LIVE = "a live connection is not restored"
 LOCAL = "local-only, built or replaced without a recipe"
@@ -193,8 +195,8 @@ def test_a_replace_with_a_recipe_takes_the_refusal_away() -> None:
 
 
 def test_a_recipe_with_a_reference_is_a_recipe_whatever_else_it_holds() -> None:
-    # Only a factory's mark, which has no reference, is a refusal: a checkpoint whose
-    # recipe also holds the mark's key restores to a node that is saved again.
+    # Nothing in a recipe is a reason: a checkpoint whose recipe also holds a key named
+    # notRestorable restores to a node that shows its recipe and is saved again.
     def forward(ctx: Ctx) -> None:
         for wave in ctx.deps[0].waves:
             if wave:
@@ -218,7 +220,7 @@ def test_a_recipe_with_a_reference_is_a_recipe_whatever_else_it_holds() -> None:
         assert node.cache() == 1
 
 
-def test_a_mark_alone_in_a_checkpoint_is_a_missing_recipe() -> None:
+def test_a_recipe_without_a_reference_in_a_checkpoint_is_a_missing_recipe() -> None:
     g, _ = graph()
     g.node([g.state(1, name="src")], lambda ctx: None, name="d", recipe=Recipe("r"))
     saved: dict[str, Any] = json.loads(json.dumps(g.checkpoint()))
@@ -227,6 +229,60 @@ def test_a_mark_alone_in_a_checkpoint_is_a_missing_recipe() -> None:
     with pytest.raises(api.GraphReflyRestoreError) as caught:
         restore_graph(saved, registry={"r": lambda config, at: lambda ctx: None})
     assert str(caught.value) == "not restorable: d: missing recipe"
+
+
+@BUILD
+def test_the_reason_is_kept_apart_from_the_recipe(build: Callable[[Graph], Node[Any]]) -> None:
+    # The kernel holds no recipe for such a node: the reason is a field of its own.
+    g, _ = graph()
+    build(g)
+    definition = g._kernel.definition("x")
+    assert definition.recipe is None
+    assert definition.refusal == LIVE
+
+
+def test_what_looks_like_a_reason_in_the_recipe_is_a_recipe_without_a_reference() -> None:
+    g, _ = graph()
+    g._kernel.node("m", [], lambda ctx: None, recipe={"notRestorable": "x"})
+    assert refused(g) == "not restorable: m: missing recipe"
+
+
+def test_a_recipe_is_read_before_the_reason() -> None:
+    g, _ = graph()
+    g._kernel.node("m", [], lambda ctx: None, recipe={"ref": "r", "config": None}, refusal="x")
+    saved = g.checkpoint()
+    assert [node["recipe"] for node in saved["nodes"]] == [{"ref": "r", "config": None}]
+    assert "x" not in json.dumps(saved["nodes"][0]["recipe"])
+
+
+def test_the_kernel_of_a_graph_that_requires_recipes_refuses_a_reason_alone() -> None:
+    g = Graph(require_recipe=True)
+    with pytest.raises(KernelError, match=REQUIRED):
+        g._kernel.node("m", [], lambda ctx: None, refusal="x")
+    assert g.describe() == []
+
+
+def test_a_retried_transport_source_keeps_its_reason_when_it_is_renewed() -> None:
+    class Failing(Driver):
+        async def request(self, request: api.HttpRequest) -> api.HttpResponse:
+            self.calls += 1
+            raise OSError("down")
+
+    g, runner = graph()
+    driver = Failing()
+
+    def inner(graph_: Graph, deps: list[Node[Any]], name: str) -> Node[Any]:
+        return api.from_http(graph_, "https://example.test", driver=driver, name=name)
+
+    owner = op.retry(g, [g.state(0, name="t")], inner, max_attempts=2, name="r")
+    assert refused(g) == f"not restorable: r/inner: {LIVE}"
+    hold(owner)
+    runner.run()  # the first attempt fails, and the owner renews its inner
+    assert driver.calls == 1
+    runner.run()
+    assert driver.calls == 2  # the renewed inner ran its own request
+    assert g.definition(owner).recipe is None
+    assert refused(g) == f"not restorable: r/inner: {LIVE}"
 
 
 def test_no_driver_is_called_by_a_refused_capture() -> None:
