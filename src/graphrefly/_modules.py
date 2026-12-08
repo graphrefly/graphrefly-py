@@ -481,7 +481,7 @@ def _owner(
             definition.fn,  # type: ignore[arg-type]
             setup=definition.setup,
             recipe=definition.recipe,
-            refusal=definition.refusal,  # a renewed inner is the same instance again
+            refusal=definition.refusal,  # the new instance is built as the one before it
         )
 
     def schedule(ctx: Ctx, st: dict[str, Any], delay: float, end: object) -> None:
