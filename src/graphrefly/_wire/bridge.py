@@ -302,10 +302,13 @@ def _view_after(
                 kind = message[0] if isinstance(message, tuple) and message else None
                 if kind not in _CROSSING:
                     raise _BadFrame(f"edge {edge}: {kind} does not cross")
-                if kind in (DATA, ERROR) and (
-                    len(message) != 2 or not isinstance(message[1], bytes)
-                ):
+                carries = kind in (DATA, ERROR)
+                if carries and (len(message) < 2 or not isinstance(message[1], bytes)):
                     raise _BadFrame(f"edge {edge}: {kind} without bytes")
+                # The kernel refuses a message with more than its type carries, so the
+                # gate does first, for all four crossing types.
+                if len(message) != (2 if carries else 1):
+                    raise _BadFrame(f"edge {edge}: {kind} with more than it carries")
                 if kind in (COMPLETE, ERROR) and index != len(array) - 1:
                     raise _BadFrame(f"edge {edge}: a terminal not last")
             ended = array[-1][0] in (COMPLETE, ERROR)

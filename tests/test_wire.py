@@ -241,6 +241,57 @@ def test_c1b_frames_by_hand_through_the_public_receiver() -> None:
         assert group.inbound["x"].status.output == "open"
 
 
+@pytest.mark.parametrize("kind", ["COMPLETE", "INVALIDATE"])
+def test_c1b_a_message_with_more_than_its_type_carries_refuses_the_whole_cause(
+    kind: str,
+) -> None:
+    """R-bridge@2: a cause carrying an array no node could send is refused whole and its
+    number is taken, whichever other edges it carries. The kernel refuses a COMPLETE or
+    an INVALIDATE with a payload, so the gate does first: nothing of the frame is
+    released, the valid edge's DATA included, and no inbound node ends."""
+
+    with Graph() as g:
+        deliver: list[Callable[[object], None]] = []
+
+        def open_(d: Callable[[object], None]) -> None:
+            deliver.append(d)
+
+        frames = frame_source(g, open_, name="frames")
+        group = wire_edge_group_in(g, group="g", frames=frames, edges=["x", "y"], name="in")
+        issues = collect(group.issues)
+        crossing = ("DATA", "INVALIDATE", "COMPLETE", "ERROR")  # not the kernel's own settling
+        seen: dict[str, list[Message[Any]]] = {"x": [], "y": []}
+        for edge, got in seen.items():
+            group.inbound[edge].subscribe(
+                lambda array, got=got: got.extend(m for m in array if m[0] in crossing)
+            )
+        hand = deliver[-1]
+        extra: Any = (kind, b"extra")
+        mixed = WireEdgeCause(
+            "g",
+            "s",
+            1,
+            (
+                graphrefly.WireEdgeArrays("x", ((extra,),)),
+                graphrefly.WireEdgeArrays("y", ((("DATA", b"good"),),)),
+            ),
+        )
+        hand(mixed)
+        assert [(i.kind, i.session, i.cause) for i in issues] == [("refused", "s", 1)]
+        assert issues[0].reason == f"edge x: {kind} with more than it carries"
+        assert seen == {"x": [], "y": []}  # no inbound node got anything
+        for inbound in group.inbound.values():
+            assert inbound.status.output == "open"  # and none ended
+
+        valid = graphrefly.WireEdgeArrays("y", ((("DATA", b"good"),),))
+        hand(WireEdgeCause("g", "s", 1, (valid,)))  # the number was taken: a replay is dropped
+        assert [i.kind for i in issues] == ["refused", "stale"]
+        assert seen == {"x": [], "y": []}
+        hand(WireEdgeCause("g", "s", 2, (valid,)))  # the next number, and no gap
+        assert [i.kind for i in issues] == ["refused", "stale"]
+        assert seen == {"x": [], "y": [("DATA", b"good")]}
+
+
 # ---- C-1c: explicit ack-timeout ingress ------------------------------------------------------
 
 
