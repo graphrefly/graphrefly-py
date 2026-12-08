@@ -454,6 +454,19 @@ def _finite(value: object) -> bool:
     )
 
 
+def _nothing() -> None:
+    return None
+
+
+@dataclass(slots=True)
+class _Wait:
+    """A retry's delay under way: its timer's cancel, and the removal of the abort listener
+    that cancels it."""
+
+    cancel: Callable[[], object]
+    forget: Callable[[], object] = _nothing
+
+
 def _owner(
     graph: Graph, name: str, deps: Sequence[str], rounds: int, retry: RetryPolicy
 ) -> tuple[NodeCallback, SetupCallback]:
@@ -484,9 +497,21 @@ def _owner(
             refusal=definition.refusal,  # the new instance is built as the one before it
         )
 
+    # The delay that waits in each lifetime. A lifetime has at most one: it is dropped when
+    # another attempt replaces it, when its timer fires and when the lifetime closes.
+    waits: dict[_k.Signal, _Wait] = {}
+
+    def drop_wait(signal: _k.Signal) -> None:
+        wait = waits.pop(signal, None)
+        if wait is not None:
+            wait.cancel()
+            wait.forget()
+
     def schedule(ctx: Ctx, st: dict[str, Any], delay: float, end: object) -> None:
         signal = ctx.signal
         attempt = st["attempt"]
+        # Another attempt drops the delay of the one before it, which could not start any more.
+        drop_wait(signal)
 
         def replace() -> None:
             if signal.aborted or st["attempt"] != attempt:
@@ -501,8 +526,16 @@ def _owner(
         if delay > 0:
             assert clock is not None
             st["waiting"] = True
-            cancel = clock.schedule(delay, replace)
-            signal.on_abort(cancel)
+
+            def fired() -> None:
+                if waits.get(signal) is wait:  # the timer is spent: only its listener is left
+                    del waits[signal]
+                    wait.forget()
+                replace()
+
+            wait = _Wait(clock.schedule(delay, fired))
+            waits[signal] = wait
+            wait.forget = signal.on_abort(lambda: drop_wait(signal))
         else:
             replace()
 

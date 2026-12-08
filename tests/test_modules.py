@@ -503,6 +503,88 @@ def test_a_retry_that_waits_needs_a_clock() -> None:
     restartable(g, [a], forward)  # the default policy waits for nothing
 
 
+def test_a_retry_another_attempt_replaced_leaves_no_timer_on_the_clock() -> None:
+    """A delayed retry that another attempt replaced can no longer start (R-restart@2), so
+    its timer is cancelled then, not kept until the lifetime closes."""
+
+    clock = ManualClock()
+    g = Graph(clock=clock)
+    u = g.state(1, name="u")
+    attempts: list[int] = []
+
+    def failing(ctx: Ctx) -> None:
+        attempts.append(len(attempts) + 1)
+        ctx.down([(ERROR, f"e{len(attempts)}")])
+
+    r = restartable(g, [u], failing, name="r", retry=RetryPolicy(max_attempts=1000, initial_ms=10))
+    s = sink(r.node)
+    assert attempts == [1] and clock.pending == 1  # the first failure's retry waits
+    pending = []
+    for _ in range(14):
+        r.restart()  # a new attempt at once; it fails, and its own retry waits
+        pending.append(clock.pending)
+    assert pending == [1] * 14
+    assert len(attempts) == 15
+
+    def abort_listeners() -> int:  # of the owner's lifetime, read from the kernel
+        signal = g._kernel._nodes["r"].lifetime.signal  # type: ignore[union-attr]
+        return len(signal._listeners or [])  # type: ignore[union-attr]
+
+    assert abort_listeners() == 1  # the waiting retry's, not one per timer
+    clock.advance(10)
+    assert len(attempts) == 16  # exactly one attempt starts: the last retry's
+    assert clock.pending == 1  # and its failure's retry is the one that waits
+    assert abort_listeners() == 1  # the timer that fired left none
+    # The owner's output is what it was with the timers kept: nothing but its settling,
+    # twice per request (the request, then the attempt's failure) and once for the retry.
+    assert s == [((START,),)] + [((PENDING,), (RESOLVED,))] * 29
+
+
+class RecordingClock:
+    """A manual clock that records which timers fired and which were cancelled."""
+
+    def __init__(self) -> None:
+        self.clock = ManualClock()
+        self.fired: list[int] = []
+        self.cancelled: list[int] = []
+        self._timers = 0
+
+    def schedule(self, delay_ms: float, callback: Any) -> Any:
+        timer = self._timers
+        self._timers += 1
+
+        def fire() -> None:
+            self.fired.append(timer)
+            callback()
+
+        cancel = self.clock.schedule(delay_ms, fire)
+
+        def counted() -> None:
+            self.cancelled.append(timer)
+            cancel()
+
+        return counted
+
+
+def test_a_retry_timer_is_let_go_when_it_fires_and_cancelled_once_when_replaced() -> None:
+    recording = RecordingClock()
+    g = Graph(clock=recording)
+    a = g.state(1, name="a")
+    inner = Inner()
+    r = restartable(g, [a], inner, name="r", retry=RetryPolicy(max_attempts=9, initial_ms=10))
+    stop = r.node.subscribe(lambda array: None)
+    inner.end((ERROR, "e1"))  # timer 0 waits
+    recording.clock.advance(10)
+    assert recording.fired == [0] and len(inner.ctxs) == 2
+    inner.end((ERROR, "e2"))  # timer 1 waits
+    r.restart()  # a new attempt at once: timer 1 can no longer start one
+    assert recording.cancelled == [1] and len(inner.ctxs) == 3
+    inner.end((ERROR, "e3"))  # timer 2 waits
+    stop()  # the lifetime closes on the one retry that waits
+    assert recording.cancelled == [1, 2]  # not the timer that fired, and none twice
+    assert recording.fired == [0] and recording.clock.pending == 0
+
+
 # ---- C-60 (2) and (3): no attempt possible; an INVALIDATE of the restart state ---
 
 
