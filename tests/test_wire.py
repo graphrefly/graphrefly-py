@@ -241,14 +241,21 @@ def test_c1b_frames_by_hand_through_the_public_receiver() -> None:
         assert group.inbound["x"].status.output == "open"
 
 
-@pytest.mark.parametrize("kind", ["COMPLETE", "INVALIDATE"])
+@pytest.mark.parametrize(
+    "extra",
+    [("COMPLETE", b"extra"), ("INVALIDATE", b"extra"), ("ERROR", b"e", b"more"), ("DATA", b"a", 2)],
+    ids=lambda extra: extra[0],
+)
 def test_c1b_a_message_with_more_than_its_type_carries_refuses_the_whole_cause(
-    kind: str,
+    extra: Any,
 ) -> None:
     """R-bridge@2: a cause carrying an array no node could send is refused whole and its
     number is taken, whichever other edges it carries. The kernel refuses a COMPLETE or
-    an INVALIDATE with a payload, so the gate does first: nothing of the frame is
-    released, the valid edge's DATA included, and no inbound node ends."""
+    an INVALIDATE with a payload, and a DATA or an ERROR with a second one, so the gate
+    does first: nothing of the frame is released, the valid edge's DATA included, and no
+    inbound node ends."""
+
+    kind = extra[0]
 
     with Graph() as g:
         deliver: list[Callable[[object], None]] = []
@@ -266,7 +273,6 @@ def test_c1b_a_message_with_more_than_its_type_carries_refuses_the_whole_cause(
                 lambda array, got=got: got.extend(m for m in array if m[0] in crossing)
             )
         hand = deliver[-1]
-        extra: Any = (kind, b"extra")
         mixed = WireEdgeCause(
             "g",
             "s",

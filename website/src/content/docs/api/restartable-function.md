@@ -9,7 +9,7 @@ description: "An owner that faces downstream for good, with ``fn`` as an inner a
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_modules.py:619`
+**Source:** `src/graphrefly/_modules.py:621`
 
 ## Signature
 
@@ -20,5 +20,5 @@ restartable(graph: Graph, deps: Iterable[Node[Any]], fn: NodeCallback, name: str
 ## Description
 
 An owner that faces downstream for good, with ``fn`` as an inner at ``&lt;name>/inner``
-that may end and start again (R-restart@2). Given a ``recipe`` that builds the inner,
+that may end and start again (R-restart@3). Given a ``recipe`` that builds the inner,
 owner and inner can be restored.

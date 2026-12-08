@@ -566,3 +566,37 @@ def test_c55_a_restored_node_sends_what_the_live_one_sends() -> None:
     state(r, "a").set(3)
     a.set(3)
     assert rseen[-1] == seen[-1] == (("PENDING",), (DATA, 8))
+
+
+def test_c55_a_configuration_with_an_own_key_named_proto_is_kept_and_restored() -> None:
+    """C-55's Q: a configuration read from JSON text with a key named ``__proto__`` keeps
+    both keys in the definition and in the checkpoint, and the restore's factory is given
+    both (R-node@4, R-checkpoint@3)."""
+
+    text = '{"__proto__":{"x":1},"k":2}'
+    given: list[str] = []
+
+    def plus_k(config: Any, at: Any) -> Any:
+        given.append(json.dumps(config, separators=(",", ":")))
+        k = config["k"]
+        return lambda ctx: ctx.emit(ctx.deps[0].value + k) if ctx.deps[0].has else None  # type: ignore[operator]
+
+    g = Graph()
+    a = g.state(1, name="a")
+    config = json.loads(text)
+    q = g.node([a], plus_k(config, None), name="Q", recipe=Recipe("plusK", config))
+    read = g.definition(q)
+    assert read.recipe is not None
+    assert json.dumps(read.recipe.config, separators=(",", ":")) == text
+    cp = capture(g)
+    saved = next(n for n in cp["nodes"] if n["id"] == "Q")["recipe"]["config"]
+    assert json.dumps(saved, separators=(",", ":")) == text
+    given.clear()
+    r = restore_graph(cp, registry={"plusK": plus_k})
+    assert given == [text]  # the factory is given the configuration with the key
+    restored = r.definition(r.find("Q"))  # type: ignore[arg-type]
+    assert restored.recipe is not None
+    assert json.dumps(restored.recipe.config, separators=(",", ":")) == text
+    rseen = sink(r.find("Q"))
+    state(r, "a").set(4)
+    assert rseen[-1] == (("PENDING",), (DATA, 6))

@@ -6,7 +6,7 @@ handler returns, through a relay of its own at ``<name>/inner``; the switch is o
 ``ctx.rewire``, made after the wave. Private state says whether it has switched, so a
 restored one is on its replacement and its handler is not called again.
 
-retry and repeat are the restart owner of R-restart@2, the restart module's
+retry and repeat are the restart owner of R-restart@3, the restart module's
 (:func:`graphrefly.restartable`), over an inner that the caller's builder places at
 ``<name>/inner``. They return the owner Node; ``graphrefly.restartable_of(g, name)`` gives
 its handle. A retry's delay runs on the graph's clock (graphrefly-py:D26).
@@ -111,7 +111,7 @@ def _owned(
     name: str | None,
     default: str,
 ) -> Node[Any]:
-    """The owner and its inner on ``g`` (R-restart@2), as ``restartable`` places them, with
+    """The owner and its inner on ``g`` (R-restart@3), as ``restartable`` places them, with
     the inner placed by ``inner``."""
 
     check_callable(default, inner)

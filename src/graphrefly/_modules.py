@@ -1,5 +1,5 @@
 """The pause, history, demand and restart modules (R-pause@2, R-history@1, R-demand@1,
-R-restart@2), over the facade's ordinary nodes; their public shape is graphrefly-py:D28.
+R-restart@3), over the facade's ordinary nodes; their public shape is graphrefly-py:D28.
 
 Each module places ordinary nodes, with their recipes, so a graph built with them can be
 captured and restored: put :data:`MODULE_RECIPES` in ``restore_graph``'s registry and
@@ -381,7 +381,7 @@ def pullable_of(graph: Graph, name: str) -> Pullable:
     return Pullable(_node(graph, name), _state(graph, f"{name}/demand"))
 
 
-# ---- restart (R-restart@2) --------------------------------------------------------------------
+# ---- restart (R-restart@3) --------------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -480,7 +480,9 @@ def _owner(
         msg = f"restartable {name}: a retry that waits needs a graph with a clock"
         raise GraphReflyValueError(msg)
 
-    def would_end_at_once() -> bool:
+    def no_attempt_left() -> bool:
+        # Every dependency held for the inner has ended, or one has ended with ERROR: no
+        # attempt is made, whatever the inner's terminal policies (R-restart@3).
         ends = [kernel.get(dep).ended for dep in deps]
         return (bool(ends) and all(e is not None for e in ends)) or any(
             e is not None and e[0] == _k.ERROR for e in ends
@@ -517,7 +519,7 @@ def _owner(
             if signal.aborted or st["attempt"] != attempt:
                 return
             st["waiting"] = False
-            if would_end_at_once():
+            if no_attempt_left():
                 if end is not None:
                     ctx.down([end])  # type: ignore[list-item]
                 return
@@ -556,7 +558,7 @@ def _owner(
                 ctx.down([(_k.DATA, value) for value in wave])
         end = inner.terminal
         delay: float = 0
-        restartable = not would_end_at_once()
+        restartable = not no_attempt_left()
         again = restartable and requested != st["seen"]
         st["seen"] = requested
         if (
@@ -589,7 +591,7 @@ def _owner(
         st["seen"] = request.value if request.has else 0
         ctx.state = st
         if st["waiting"]:
-            # Restored while a retry waited: its delay starts again in full (R-restart@2).
+            # Restored while a retry waited: its delay starts again in full (R-restart@3).
             delay = retry.delay_after(st["failures"]) or 0
             schedule(ctx, st, delay, kernel.get(inner_id).ended)
 
@@ -627,7 +629,7 @@ def restartable(
     retry: RetryPolicy | None = None,
 ) -> Restartable:
     """An owner that faces downstream for good, with ``fn`` as an inner at ``<name>/inner``
-    that may end and start again (R-restart@2). Given a ``recipe`` that builds the inner,
+    that may end and start again (R-restart@3). Given a ``recipe`` that builds the inner,
     owner and inner can be restored."""
 
     policy = retry if retry is not None else RetryPolicy()

@@ -1,6 +1,6 @@
 """The pause, history, demand and restart modules (graphrefly-py:D28) and the clocks
 (graphrefly-py:D26), qualified against C-30, C-31, C-32, C-43, C-45, C-46 and C-60 (2) to (4)
-of graphrefly spec/conformance.jsonl at the root pinned by CURRENT-RULES-OPERATORS-PY."""
+of graphrefly spec/conformance.jsonl at the root commit the CI workflow reads."""
 
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ from graphrefly import (
     restartable_of,
     restore_graph,
 )
+from graphrefly import operators as op
 
 Arrays = list[tuple[Any, ...]]
 
@@ -453,7 +454,7 @@ def test_c43_requests_are_served_once() -> None:
 
 def test_c43_a_waiting_retry_is_dropped_by_a_request_and_by_a_close() -> None:
     clock = ManualClock()
-    # Three attempts: a request counts toward neither rounds nor failures (R-restart@2).
+    # Three attempts: a request counts toward neither rounds nor failures (R-restart@3).
     g, a, r, inner, _ = _restart_graph(clock, attempts=3)
     stop = r.node.subscribe(lambda array: None)
     inner.end((ERROR, "e"))
@@ -504,7 +505,7 @@ def test_a_retry_that_waits_needs_a_clock() -> None:
 
 
 def test_a_retry_another_attempt_replaced_leaves_no_timer_on_the_clock() -> None:
-    """A delayed retry that another attempt replaced can no longer start (R-restart@2), so
+    """A delayed retry that another attempt replaced can no longer start (R-restart@3), so
     its timer is cancelled then, not kept until the lifetime closes."""
 
     clock = ManualClock()
@@ -617,6 +618,82 @@ def test_c60_2_ended_while_the_retry_waits_it_ends_when_the_delay_passes(ending:
     runs = len(inner.ctxs)
     clock.advance(10)
     assert s[-1][-1] == (ERROR, "inner") and len(inner.ctxs) == runs
+
+
+def _unless_bad(ctx: Ctx) -> None:
+    """Sends on its first dependency's values, fails on "bad" and leaves a terminal alone."""
+
+    for wave in ctx.deps[0].waves:
+        for value in wave:
+            ctx.down([(ERROR, "bad") if value == "bad" else (DATA, value)])
+
+
+def _sent(arrays: Arrays) -> list[Any]:
+    return [m for array in arrays for m in array if m[0] in (DATA, ERROR, COMPLETE)]
+
+
+def _starts(arrays: Arrays) -> int:
+    return sum(1 for array in arrays if (START,) in array)
+
+
+def test_c60_2_no_attempt_under_a_manual_error_policy_once_a_dependency_ended_with_error() -> None:
+    """The fifth graph (R-restart@3): the inner's manual ERROR policy changes nothing. A
+    fresh inner would have run on u's ERROR as input, and the owner makes no attempt."""
+
+    clock = ManualClock()
+    g = Graph(clock=clock)
+    v: Any = g.state(1, name="v")
+    u = g.state(0, name="u")
+    owner = op.retry(
+        g,
+        [v, u],
+        lambda g_, deps, name: g_.node(deps, _unless_bad, name, error="manual"),
+        max_attempts=3,
+        initial_ms=100,
+        name="t",
+    )
+    handle = restartable_of(g, "t")
+    s, inner = sink(owner), sink(handle.inner)
+    u.error("gone")
+    assert handle.inner.status.output == "open"  # given u's ERROR as input, it goes on
+    handle.restart()  # the inner is open: the request is served without an attempt
+    v.set(2)
+    assert _sent(s) == [(DATA, 1), (DATA, 2)] and owner.status.output == "open"
+    assert _starts(inner) == 1
+    v.set("bad")
+    assert _sent(s)[2:] == [(ERROR, "bad")]  # at once: no timer and no new inner
+    assert clock.pending == 0 and _starts(inner) == 1
+    v.set("good")  # what an attempt would have given: a fresh inner goes on
+    fresh = g.node([v, u], _unless_bad, name="fresh", error="manual")
+    assert _sent(sink(fresh)) == [(DATA, "good")] and fresh.status.output == "open"
+
+
+def test_c60_2_no_attempt_under_a_manual_complete_policy_once_every_dependency_ended() -> None:
+    """The sixth graph (R-restart@3): the inner fails, u is written and completes while the
+    retry waits, and the owner ends with the inner's ERROR when the delay has passed,
+    though a fresh inner would have sent u's value and stayed open."""
+
+    clock = ManualClock()
+    g = Graph(clock=clock)
+    u: Any = g.state(1, name="u")
+    owner = op.retry(
+        g,
+        [u],
+        lambda g_, deps, name: g_.node(deps, _unless_bad, name, complete="manual"),
+        max_attempts=3,
+        initial_ms=100,
+        name="t",
+    )
+    s, inner = sink(owner), sink(restartable_of(g, "t").inner)
+    u.set("bad")
+    u.set("good")
+    u.complete()
+    assert _sent(s) == [(DATA, 1)] and owner.status.output == "open"  # nothing is decided
+    assert clock.pending == 1
+    clock.advance(100)
+    assert _sent(s)[1:] == [(ERROR, "bad")] and _starts(inner) == 1  # and no new inner
+    fresh = g.node([u], _unless_bad, name="fresh", complete="manual")
+    assert _sent(sink(fresh)) == [(DATA, "good")] and fresh.status.output == "open"
 
 
 def test_c60_3_an_invalidate_of_the_restart_state_is_no_request() -> None:
