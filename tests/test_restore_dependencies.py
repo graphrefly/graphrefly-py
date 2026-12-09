@@ -16,7 +16,7 @@ import pytest
 import graphrefly as api
 from graphrefly import Graph, ManualClock, Node, Recipe, restore_graph
 from graphrefly import operators as op
-from graphrefly._modules import MODULE_RECIPES, history, pausable, pullable
+from graphrefly._modules import MODULE_RECIPES, history, pausable, pausable_of, pullable
 from graphrefly.exceptions import GraphReflyRestoreError
 
 
@@ -81,7 +81,8 @@ def _every_recipe() -> dict[str, Any]:
     op.delay(g, a, 5, name="delay")
     op.buffer_time(g, a, 5, name="bufferTime")
     op.timeout(g, a, 5, name="timeout")
-    op.catch_error(g, a, lambda _e: b, name="catchError", recipe=Recipe("follow"))
+    e = g.state(0, name="e")  # catchError's own source, which ends with ERROR
+    op.catch_error(g, e, lambda _e: b, name="catchError", recipe=Recipe("follow"))
     op.latest_async(g, a, lambda v, _s: v, name="latestAsync", recipe=Recipe("job"))
     op.concat_map(g, a, lambda _v: b, name="concatMap", recipe=Recipe("follow"))
     op.switch_map(g, a, lambda _v: b, name="switchMap", recipe=Recipe("follow"))
@@ -95,7 +96,15 @@ def _every_recipe() -> dict[str, Any]:
     pausable(g, a, "pausable")
     history(g, a, 3, "history")
     pullable(g, a, lambda _ctx, _params: None, "holder", recipe=Recipe("page"))
+    # Active once, so each places its inner, a relay; released, so the graph is cold (C-61).
+    held = [g.retain(g.find(name)) for name in ("catchError", *_HIGHER_ORDER)]  # type: ignore[arg-type]
+    e.error("boom")
+    for release in held:
+        release()
     return g.checkpoint()
+
+
+_HIGHER_ORDER = ("concatMap", "switchMap", "mergeMap", "exhaustMap")
 
 
 def _restore(checkpoint: dict[str, Any]) -> Graph:
@@ -130,10 +139,15 @@ def _refused(checkpoint: dict[str, Any], name: str, deps: list[str]) -> None:
 def test_c61_every_built_in_recipe_restores_from_an_unedited_checkpoint() -> None:
     checkpoint = _every_recipe()
     built = {n["recipe"]["ref"] for n in checkpoint["nodes"] if n.get("recipe")}
-    relays = {"operators.relay"}  # built from a node a callback gives, not by a builder
     for ref in _REGISTRY:
-        if ("." in ref or ref == "history") and ref not in relays:
+        if "." in ref or ref == "history":
             assert ref in built, f"{ref} is built in the graph"
+    relays = [
+        n for n in checkpoint["nodes"] if n["id"].endswith("/inner") and n["id"] != "retry/inner"
+    ]
+    assert {n["id"]: n["deps"] for n in relays} == {
+        f"{name}/inner": ["b"] for name in ("catchError", *_HIGHER_ORDER)
+    }
     _restore(checkpoint)
 
 
@@ -184,3 +198,56 @@ def test_c61_the_api_names_the_dependencies_a_factory_is_given() -> None:
     g.derived([a, b], lambda p, q: p + q, "d", recipe=Recipe("f"))
     restore_graph(g.checkpoint(), registry={"f": factory})
     assert seen == [("a", "b")]
+
+
+# The re-review of 2026-12-09 (its findings F1 to F3): what the edits above did not reach.
+
+
+def test_c61_a_restore_refuses_a_pausable_whose_second_dependency_is_not_a_plain_state() -> None:
+    checkpoint = _every_recipe()
+    _refused(checkpoint, "pausable", ["a", "concat"])  # the right count, the wrong role
+    _restore(_edited(checkpoint, "pausable", ["x", "pausable/locks"]))  # another input
+
+
+def test_c61_two_pausables_over_one_lock_state_restore() -> None:
+    g = Graph()
+    p = pausable(g, g.state(1, name="a"), "p")
+    pausable(g, g.state(2, name="b"), "q", control=p.control)
+    restored = restore_graph(g.checkpoint(), registry=MODULE_RECIPES)
+    assert pausable_of(restored, "q").control.locks is restored.find("p/locks")
+
+
+def test_c61_a_restore_refuses_a_state_given_a_dependency_and_keeps_a_damaged_formats_reason() -> (
+    None
+):
+    checkpoint = _every_recipe()
+    _refused(checkpoint, "b", ["a"])
+    with pytest.raises(GraphReflyRestoreError, match=r"^not restorable: b: invalid dependencies$"):
+        _restore(_edited(checkpoint, "b", [1]))  # type: ignore[list-item]
+
+
+def _switch(*, cold: bool) -> dict[str, Any]:
+    g = Graph()
+    a = g.state(1, name="a")
+    b = g.state(2, name="b")
+    g.state(3, name="c")
+    release = g.retain(op.switch_map(g, a, lambda _v: b, name="s", recipe=Recipe("follow")))
+    if cold:
+        release()
+    return g.checkpoint()
+
+
+def test_c61_a_relay_is_refused_over_any_number_but_one_and_a_rewire_restores() -> None:
+    """A relay is built over the one node a callback returned (place_relay), so a restore
+    refuses it over none or over two before the graph is returned; activating one over none
+    ended with ERROR "tuple index out of range"."""
+
+    cold = _switch(cold=True)
+    assert next(n for n in cold["nodes"] if n["id"] == "s/inner")["deps"] == ["b"]
+    _refused(cold, "s/inner", [])
+    _refused(cold, "s/inner", ["b", "c"])
+    _restore(_edited(cold, "s/inner", ["c"]))  # another node, as a callback can give it
+    hot = _switch(cold=False)
+    saved = next(n for n in hot["nodes"] if n["id"] == "s")["saved"]
+    assert saved["deps"] == ["a", "s/inner"]  # the operator's lifetime dependencies
+    _restore(hot)

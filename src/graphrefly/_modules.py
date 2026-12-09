@@ -671,6 +671,14 @@ def restartable_of(graph: Graph, name: str) -> Restartable:
 # ---- restore -----------------------------------------------------------------------------------
 
 
+def _restore_pausable(_config: Any, at: RecipeContext) -> NodeCallback:
+    # Its second dependency is a plain state (R-pause@2), which the restore builds first.
+    locks = at.deps[1]
+    if not any(node.id == locks and node.kind == "state" for node in at.graph._kernel.describe()):
+        _refuse_unbuilt()
+    return _pausable_run
+
+
 def _restore_owner(config: Any, at: RecipeContext) -> tuple[NodeCallback, SetupCallback]:
     # Built over its own dependencies, then its inner and its restart state (R-checkpoint@4).
     built_over = (*config["deps"], f"{at.name}/inner", f"{at.name}/restart")
@@ -690,7 +698,7 @@ def _restore_holder(config: Any, at: RecipeContext) -> tuple[NodeCallback, Setup
 
 #: Every module recipe reference with its factory, for ``restore_graph``'s registry.
 MODULE_RECIPES: Mapping[str, Any] = {
-    "pause.pausable": _over(2, lambda _config, _at: _pausable_run),
+    "pause.pausable": _over(2, _restore_pausable),
     "history": _over(1, lambda config, _at: _history_run(config["n"])),
     "demand.holder": _restore_holder,
     "restart.owner": _restore_owner,

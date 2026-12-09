@@ -411,8 +411,8 @@ def _admit(checkpoint: Checkpoint) -> _Admitted:
         if node.get("local"):
             raise _not_restorable(node_id, _LOCAL_ONLY)
         if node["kind"] == "state":
-            if node["deps"]:
-                raise _not_restorable(node_id, "a state cannot have dependencies")
+            if node["deps"]:  # built over none (R-checkpoint@4)
+                raise _not_restorable(node_id, UNBUILT_DEPENDENCIES)
         else:
             recipe_value = node.get("recipe")
             if _reference(recipe_value) is None:

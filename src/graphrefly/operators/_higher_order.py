@@ -27,6 +27,7 @@ from graphrefly.operators._common import (
     callback_of,
     check_callable,
     data,
+    over,
     place,
     restored_over,
 )
@@ -284,7 +285,9 @@ def _restore(mode: str) -> Callable[[Any, RecipeContext], Any]:
 
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
-    RELAY_REF: lambda _config, _at: relay,
+    # Built over the one node a callback returned (place_relay), and refused over any other
+    # number (R-checkpoint@4).
+    RELAY_REF: over(1, lambda _config, _at: relay),
     **{ref: _restore(mode) for mode, ref in _REFS.items()},
 }
 
