@@ -298,6 +298,43 @@ def test_c1b_a_message_with_more_than_its_type_carries_refuses_the_whole_cause(
         assert seen == {"x": [], "y": [("DATA", b"good")]}
 
 
+@pytest.mark.parametrize(
+    ("x", "reason"),
+    [
+        (graphrefly.WireEdgeArrays("x", ((([],),),)), "edge x: [] does not cross"),
+        (graphrefly.WireEdgeArrays([], ((("DATA", b"v"),),)), "undeclared edge []"),  # type: ignore[arg-type]
+    ],
+    ids=["type", "edge"],
+)
+def test_c1b_a_frame_naming_a_type_or_an_edge_by_an_unhashable_value_is_refused_whole(
+    x: Any, reason: str
+) -> None:
+    """R-bridge@2: a message type or an edge id that is not hashable, such as a list, is
+    refused as any other a node could not send; looking it up in a set raised TypeError,
+    which ended the gate, so the next cause was never delivered (the re-review of
+    2026-12-09, its finding F7)."""
+
+    with Graph() as g:
+        deliver: list[Callable[[object], None]] = []
+
+        def open_(d: Callable[[object], None]) -> None:
+            deliver.append(d)
+
+        frames = frame_source(g, open_, name="frames")
+        group = wire_edge_group_in(g, group="g", frames=frames, edges=["x", "y"], name="in")
+        issues = collect(group.issues)
+        ys = collect(group.inbound["y"])
+        hand = deliver[-1]
+        valid = graphrefly.WireEdgeArrays("y", ((("DATA", b"good"),),))
+        hand(WireEdgeCause("g", "s", 1, (x, valid)))
+        assert [(i.kind, i.cause, i.reason) for i in issues] == [("refused", 1, reason)]
+        assert ys == []
+        hand(WireEdgeCause("g", "s", 2, (valid,)))  # the next number, and no gap
+        assert [i.kind for i in issues] == ["refused"]
+        assert ys == [b"good"]
+        assert group.inbound["y"].status.output == "open"
+
+
 # ---- C-1c: explicit ack-timeout ingress ------------------------------------------------------
 
 
