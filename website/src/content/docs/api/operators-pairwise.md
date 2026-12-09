@@ -9,7 +9,7 @@ description: "Send ``[previous, current]`` for every DATA from the second on, in
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_compare.py:106`
+**Source:** `src/graphrefly/operators/_compare.py:108`
 
 ## Signature
 

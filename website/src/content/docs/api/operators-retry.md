@@ -9,7 +9,7 @@ description: "Start the inner again when it ends with an ERROR the policy retrie
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_recover.py:151`
+**Source:** `src/graphrefly/operators/_recover.py:152`
 
 ## Signature
 

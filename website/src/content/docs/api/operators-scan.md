@@ -9,7 +9,7 @@ description: "Send ``f(acc, v)`` for every DATA ``v``, starting from ``seed``, e
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_accumulate.py:82`
+**Source:** `src/graphrefly/operators/_accumulate.py:83`
 
 ## Signature
 

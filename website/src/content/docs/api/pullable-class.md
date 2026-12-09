@@ -9,7 +9,7 @@ description: "A demand holder, its demand state and its pull."
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_modules.py:333`
+**Source:** `src/graphrefly/_modules.py:335`
 
 ## Signature
 
@@ -38,4 +38,4 @@ pull(params: object = None) -> None
 
 Ask for one service with ``params``: a set of the demand state with a function.
 
-Source: `src/graphrefly/_modules.py:340`
+Source: `src/graphrefly/_modules.py:342`

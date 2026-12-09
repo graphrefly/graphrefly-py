@@ -9,7 +9,7 @@ description: "Send a DATA only when it differs from the last DATA sent, each in 
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_compare.py:70`
+**Source:** `src/graphrefly/operators/_compare.py:72`
 
 ## Signature
 

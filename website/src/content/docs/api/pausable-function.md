@@ -9,7 +9,7 @@ description: "A node after ``source`` that holds what arrives while any lock is 
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_modules.py:163`
+**Source:** `src/graphrefly/_modules.py:165`
 
 ## Signature
 

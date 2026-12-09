@@ -9,7 +9,7 @@ description: "Accumulate as :func:`scan` does and send nothing until ``src`` com
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_accumulate.py:102`
+**Source:** `src/graphrefly/operators/_accumulate.py:103`
 
 ## Signature
 

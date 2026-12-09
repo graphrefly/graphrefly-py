@@ -9,7 +9,7 @@ description: "Send the last DATA, or the last for which ``p`` held, with COMPLET
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_select.py:220`
+**Source:** `src/graphrefly/operators/_select.py:221`
 
 ## Signature
 

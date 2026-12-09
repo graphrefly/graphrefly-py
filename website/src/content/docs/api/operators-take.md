@@ -9,7 +9,7 @@ description: "Send the first ``n`` DATA and complete in the array of the nth; ``
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_select.py:154`
+**Source:** `src/graphrefly/operators/_select.py:155`
 
 ## Signature
 

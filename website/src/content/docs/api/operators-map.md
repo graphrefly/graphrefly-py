@@ -9,7 +9,7 @@ description: "Send ``f(v)`` for every DATA ``v`` of ``src``, one output array fo
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_transform.py:52`
+**Source:** `src/graphrefly/operators/_transform.py:53`
 
 ## Signature
 

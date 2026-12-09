@@ -9,10 +9,10 @@ description: "Generated API reference for graphrefly.MODULE_RECIPES."
 
 **Kind:** attribute
 
-**Source:** `src/graphrefly/_modules.py:683`
+**Source:** `src/graphrefly/_modules.py:692`
 
 ## Value
 
 ```python
-MODULE_RECIPES: Mapping[str, Any] = {'pause.pausable': lambda _config, _at: _pausable_run, 'history': lambda config, _at: _history_run(config['n']), 'demand.holder': _restore_holder, 'restart.owner': _restore_owner}
+MODULE_RECIPES: Mapping[str, Any] = {'pause.pausable': _over(2, lambda _config, _at: _pausable_run), 'history': _over(1, lambda config, _at: _history_run(config['n'])), 'demand.holder': _restore_holder, 'restart.owner': _restore_owner}
 ```

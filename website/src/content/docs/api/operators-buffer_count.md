@@ -9,7 +9,7 @@ description: "Collect ``src``'s DATA and send each ``n`` of them as one list; th
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_notifier.py:185`
+**Source:** `src/graphrefly/operators/_notifier.py:192`
 
 ## Signature
 

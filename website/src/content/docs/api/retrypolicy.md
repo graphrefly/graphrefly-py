@@ -9,7 +9,7 @@ description: "Whether and after what delay an ERROR is retried, within one round
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_modules.py:387`
+**Source:** `src/graphrefly/_modules.py:389`
 
 ## Signature
 
@@ -44,7 +44,7 @@ delay_after(failed_attempt: int) -> float | None
 The delay before the next attempt after attempt ``failed_attempt`` failed, or
 ``None`` when no attempt is left.
 
-Source: `src/graphrefly/_modules.py:415`
+Source: `src/graphrefly/_modules.py:417`
 
 ### `to_json`
 
@@ -54,4 +54,4 @@ to_json() -> dict[str, object]
 
 The policy as a recipe configuration.
 
-Source: `src/graphrefly/_modules.py:435`
+Source: `src/graphrefly/_modules.py:437`

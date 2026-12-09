@@ -9,7 +9,7 @@ description: "A lock state and the handle that changes it: each pause or resume 
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_modules.py:55`
+**Source:** `src/graphrefly/_modules.py:57`
 
 ## Signature
 
@@ -38,7 +38,7 @@ pause(lock: str | None = None) -> str
 
 Take ``lock`` (a fresh one if none is given) and return it.
 
-Source: `src/graphrefly/_modules.py:62`
+Source: `src/graphrefly/_modules.py:64`
 
 ### `resume`
 
@@ -48,4 +48,4 @@ resume(lock: str) -> None
 
 Release ``lock``; releasing one not held writes nothing.
 
-Source: `src/graphrefly/_modules.py:74`
+Source: `src/graphrefly/_modules.py:76`

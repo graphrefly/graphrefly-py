@@ -9,7 +9,7 @@ description: "A graph of nodes: one single-threaded domain on the Python kernel.
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_facade.py:700`
+**Source:** `src/graphrefly/_facade.py:736`
 
 ## Signature
 
@@ -37,7 +37,7 @@ close() -> None
 
 Close this graph: release facade subscriptions, retains and async work.
 
-Source: `src/graphrefly/_facade.py:751`
+Source: `src/graphrefly/_facade.py:787`
 
 ### `state`
 
@@ -47,7 +47,7 @@ state(value: object = _ABSENT, name: str | None = None) -> State[Any]
 
 Create a state node, with an initial value or empty.
 
-Source: `src/graphrefly/_facade.py:765`
+Source: `src/graphrefly/_facade.py:801`
 
 ### `producer`
 
@@ -59,7 +59,7 @@ Create or decorate a dependency-free node whose callback's value it sends
 once per activation (Python sugar). A ``recipe`` makes it restorable: its
 factory gives this callback again.
 
-Source: `src/graphrefly/_facade.py:788`
+Source: `src/graphrefly/_facade.py:824`
 
 ### `derived`
 
@@ -75,7 +75,7 @@ root's operator contracts (O-derived@2): it takes one dependency at least, and o
 given none is refused when it is built, as one given a node twice is (O-common@2).
 A ``recipe`` makes it restorable: its factory gives this value-level callback again.
 
-Source: `src/graphrefly/_facade.py:828`
+Source: `src/graphrefly/_facade.py:864`
 
 ### `effect`
 
@@ -87,7 +87,7 @@ Create or decorate a value-level side effect over dependencies (Python
 sugar, with derived's gate); it sends nothing. A ``recipe`` makes it
 restorable: its factory gives this callback again.
 
-Source: `src/graphrefly/_facade.py:889`
+Source: `src/graphrefly/_facade.py:925`
 
 ### `node`
 
@@ -103,7 +103,7 @@ policy; a quiet node passes no pending mark on. ``setup(ctx)`` runs once per
 lifetime before the first run and may return the lifetime's cleanup. A
 ``recipe`` makes the node restorable.
 
-Source: `src/graphrefly/_facade.py:941`
+Source: `src/graphrefly/_facade.py:977`
 
 ### `batch`
 
@@ -117,7 +117,7 @@ Nothing is delivered while it runs; it returns what ``callback`` returned. A
 callback that raises commits nothing. During a wave the commit waits until
 the wave ends.
 
-Source: `src/graphrefly/_facade.py:1002`
+Source: `src/graphrefly/_facade.py:1038`
 
 ### `replace`
 
@@ -127,7 +127,7 @@ replace(node: Node[Any], deps: Iterable[Node[Any]], callback: NodeCallback, *, s
 
 Give a computed node a new instance under the same name and subscribers.
 
-Source: `src/graphrefly/_facade.py:1014`
+Source: `src/graphrefly/_facade.py:1050`
 
 ### `definition`
 
@@ -137,7 +137,7 @@ definition(node: Node[Any]) -> NodeDefinition
 
 Return the node's current definition; reading changes nothing.
 
-Source: `src/graphrefly/_facade.py:1042`
+Source: `src/graphrefly/_facade.py:1078`
 
 ### `find`
 
@@ -150,7 +150,7 @@ Return the node with this id, or ``None``; it activates nothing (R-graph-surface
 A state node comes back as its ``State``, so it can be written after a lookup or
 a restore; narrow the result with ``isinstance(node, State)``.
 
-Source: `src/graphrefly/_facade.py:1062`
+Source: `src/graphrefly/_facade.py:1098`
 
 ### `describe`
 
@@ -165,7 +165,7 @@ Every node in creation order as exactly ``&#123;"id", "kind", "deps", "quiet"&#1
 a ``ctx.rewire``'s included, while ``definition`` gives the declared ones. A
 value or a status is read from the node. It activates and runs nothing.
 
-Source: `src/graphrefly/_facade.py:1075`
+Source: `src/graphrefly/_facade.py:1111`
 
 ### `observe`
 
@@ -182,7 +182,7 @@ is observing every node ``describe`` gives. Calling the returned ``stop()`` stop
 it; nothing more is handed on after that. A callback that raises goes to the graph's
 reporter as a ``SubscriberCallbackError``, as a subscriber's does.
 
-Source: `src/graphrefly/_facade.py:1090`
+Source: `src/graphrefly/_facade.py:1126`
 
 ### `retain`
 
@@ -195,7 +195,7 @@ Hold a node active as a subscriber that ignores what it receives
 its own subscription, so a node retained twice stays active until both are
 released.
 
-Source: `src/graphrefly/_facade.py:1141`
+Source: `src/graphrefly/_facade.py:1177`
 
 ### `reentry_queue`
 
@@ -212,7 +212,7 @@ queue, which the next job of any of its async nodes uses. A node whose job was
 cancelled this way sends nothing for it, as for any job cancelled on purpose
 (graphrefly-py:D32): it waits for its next input or activation.
 
-Source: `src/graphrefly/_facade.py:1159`
+Source: `src/graphrefly/_facade.py:1195`
 
 ### `checkpoint`
 
@@ -222,4 +222,4 @@ checkpoint() -> GraphCheckpoint
 
 Capture this graph at a wave boundary as strict JSON (R-checkpoint).
 
-Source: `src/graphrefly/_facade.py:1181`
+Source: `src/graphrefly/_facade.py:1217`

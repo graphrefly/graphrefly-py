@@ -9,7 +9,7 @@ description: "At each DATA of ``notifier``, send the value ``src`` delivered las
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_notifier.py:141`
+**Source:** `src/graphrefly/operators/_notifier.py:148`
 
 ## Signature
 

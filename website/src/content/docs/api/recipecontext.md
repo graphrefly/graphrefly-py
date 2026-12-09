@@ -14,14 +14,16 @@ description: "What a recipe factory gets besides its config: the graph being res
 ## Signature
 
 ```python
-RecipeContext(graph: Graph, name: str, make: Callable[[str, object, str], tuple[NodeCallback, SetupCallback | None]])
+RecipeContext(graph: Graph, name: str, make: Callable[[str, object, str], tuple[NodeCallback, SetupCallback | None]], deps: tuple[str, ...] = ())
 ```
 
 ## Description
 
 What a recipe factory gets besides its config: the graph being restored, the
-node's name, and ``make(ref, config, name)``, which builds another registered recipe
-and returns its ``(callback, setup)`` (R-checkpoint).
+node's name, ``make(ref, config, name)``, which builds another registered recipe
+and returns its ``(callback, setup)``, and the names of the node's saved dependencies.
+A factory refuses dependencies building its node would not give it, and the restore
+then refuses the node (R-checkpoint@4).
 
 ## Attributes
 
@@ -30,3 +32,4 @@ and returns its ``(callback, setup)`` (R-checkpoint).
 | `graph` | `Graph` |  |
 | `name` | `str` |  |
 | `make` | `Callable[[str, object, str], tuple[NodeCallback, SetupCallback | None]]` |  |
+| `deps` | `tuple[str, ...]` |  |

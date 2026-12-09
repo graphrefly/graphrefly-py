@@ -9,7 +9,7 @@ description: "A pausable node and the control of its lock state."
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_modules.py:84`
+**Source:** `src/graphrefly/_modules.py:86`
 
 ## Signature
 
@@ -39,7 +39,7 @@ pause(lock: str | None = None) -> str
 
 Take a lock; see :meth:`PauseControl.pause`.
 
-Source: `src/graphrefly/_modules.py:97`
+Source: `src/graphrefly/_modules.py:99`
 
 ### `resume`
 
@@ -49,4 +49,4 @@ resume(lock: str) -> None
 
 Release a lock; see :meth:`PauseControl.resume`.
 
-Source: `src/graphrefly/_modules.py:102`
+Source: `src/graphrefly/_modules.py:104`

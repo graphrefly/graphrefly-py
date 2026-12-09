@@ -9,7 +9,7 @@ description: "Follow ``src``; at its ERROR call ``handler(error)`` once and foll
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_recover.py:78`
+**Source:** `src/graphrefly/operators/_recover.py:79`
 
 ## Signature
 

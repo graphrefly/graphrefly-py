@@ -9,7 +9,7 @@ description: "An owner that faces downstream for good, with ``fn`` as an inner a
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_modules.py:621`
+**Source:** `src/graphrefly/_modules.py:623`
 
 ## Signature
 

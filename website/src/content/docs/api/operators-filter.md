@@ -9,7 +9,7 @@ description: "Send the DATA for which ``p`` holds, each in the array it came in;
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_transform.py:69`
+**Source:** `src/graphrefly/operators/_transform.py:70`
 
 ## Signature
 

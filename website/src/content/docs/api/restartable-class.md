@@ -9,7 +9,7 @@ description: "A restart owner, its inner node and its restart state."
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_modules.py:607`
+**Source:** `src/graphrefly/_modules.py:609`
 
 ## Signature
 
@@ -39,4 +39,4 @@ restart() -> None
 
 Ask for a new attempt: a set of the restart state with a function.
 
-Source: `src/graphrefly/_modules.py:615`
+Source: `src/graphrefly/_modules.py:617`

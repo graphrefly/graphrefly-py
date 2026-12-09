@@ -9,7 +9,7 @@ description: "The lock state ``<name>/locks`` and its handle: made if absent, fo
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_modules.py:149`
+**Source:** `src/graphrefly/_modules.py:151`
 
 ## Signature
 

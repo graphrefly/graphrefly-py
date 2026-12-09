@@ -9,7 +9,7 @@ description: "Collect ``src``'s DATA and, at each DATA of ``notifier``, send wha
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_notifier.py:171`
+**Source:** `src/graphrefly/operators/_notifier.py:178`
 
 ## Signature
 

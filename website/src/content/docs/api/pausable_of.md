@@ -9,7 +9,7 @@ description: "The handle of the pausable ``name``, after a restore: its control 
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_modules.py:187`
+**Source:** `src/graphrefly/_modules.py:189`
 
 ## Signature
 

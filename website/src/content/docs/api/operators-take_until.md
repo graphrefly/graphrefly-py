@@ -9,7 +9,7 @@ description: "Send ``src``'s arrays as they came until ``notifier`` delivers DAT
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_notifier.py:155`
+**Source:** `src/graphrefly/operators/_notifier.py:162`
 
 ## Signature
 
