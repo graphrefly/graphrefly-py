@@ -335,6 +335,55 @@ def test_c1b_a_frame_naming_a_type_or_an_edge_by_an_unhashable_value_is_refused_
         assert group.inbound["y"].status.output == "open"
 
 
+class _UnhashableStr(str):
+    __hash__ = None  # type: ignore[assignment]
+
+
+@pytest.mark.parametrize(
+    ("x", "reason"),
+    [
+        (graphrefly.WireEdgeArrays("x", (1,)), "edge x: an array is not a tuple"),  # type: ignore[arg-type]
+        (graphrefly.WireEdgeArrays("x", 1), "edge x: its arrays are not a tuple"),  # type: ignore[arg-type]
+        (
+            graphrefly.WireEdgeArrays(_UnhashableStr("x"), ((("DATA", b"v"),),)),
+            "undeclared edge x",
+        ),
+        (
+            graphrefly.WireEdgeArrays("x", (((_UnhashableStr("DATA"), b"v"),),)),
+            "edge x: DATA does not cross",
+        ),
+    ],
+    ids=["array", "arrays", "edge", "type"],
+)
+def test_c1b_a_frame_whose_arrays_or_names_cannot_be_read_is_refused_whole(
+    x: Any, reason: str
+) -> None:
+    """R-bridge@2: arrays that are not a tuple of tuples, and an edge id or a message type
+    that is a str whose hash is None, are refused whole; reading them raised TypeError,
+    which ended the gate, so the next cause was never delivered (Codex's second re-review
+    of 2026-12-09, item 4)."""
+
+    with Graph() as g:
+        deliver: list[Callable[[object], None]] = []
+
+        def open_(d: Callable[[object], None]) -> None:
+            deliver.append(d)
+
+        frames = frame_source(g, open_, name="frames")
+        group = wire_edge_group_in(g, group="g", frames=frames, edges=["x", "y"], name="in")
+        issues = collect(group.issues)
+        ys = collect(group.inbound["y"])
+        hand = deliver[-1]
+        valid = graphrefly.WireEdgeArrays("y", ((("DATA", b"good"),),))
+        hand(WireEdgeCause("g", "s", 1, (x, valid)))
+        assert [(i.kind, i.cause, i.reason) for i in issues] == [("refused", 1, reason)]
+        assert ys == []
+        hand(WireEdgeCause("g", "s", 2, (valid,)))  # the next number, and no gap
+        assert [i.kind for i in issues] == ["refused"]
+        assert ys == [b"good"]
+        assert group.inbound["y"].status.output == "open"
+
+
 # ---- C-1c: explicit ack-timeout ingress ------------------------------------------------------
 
 

@@ -285,23 +285,29 @@ def _view_after(
         if not isinstance(entry, WireEdgeArrays):
             raise _BadFrame("an edge entry is not WireEdgeArrays")
         edge = entry.edge_id
-        # Checked for type first: an unhashable one in a set lookup would end the gate.
-        if not isinstance(edge, str) or edge not in known:
+        # Checked for type first: an unhashable one, a str subclass whose hash is None
+        # included, would raise TypeError in a set lookup and end the gate.
+        if type(edge) is not str or edge not in known:
             raise _BadFrame(f"undeclared edge {edge}")
         if edge in seen:
             raise _BadFrame(f"edge {edge} twice")
         seen.add(edge)
+        # The structure is checked before it is read, for the same reason.
+        if not isinstance(entry.arrays, tuple):
+            raise _BadFrame(f"edge {edge}: its arrays are not a tuple")
         if not entry.arrays:
             raise _BadFrame(f"edge {edge} carries no array")
         ended = False  # within this frame
         for array in entry.arrays:
+            if not isinstance(array, tuple):
+                raise _BadFrame(f"edge {edge}: an array is not a tuple")
             if not array:
                 raise _BadFrame(f"edge {edge}: an empty array")
             if ended:
                 raise _BadFrame(f"edge {edge}: an array after its terminal")
             for index, message in enumerate(array):
                 kind = message[0] if isinstance(message, tuple) and message else None
-                if not isinstance(kind, str) or kind not in _CROSSING:
+                if type(kind) is not str or kind not in _CROSSING:
                     raise _BadFrame(f"edge {edge}: {kind} does not cross")
                 carries = kind in (DATA, ERROR)
                 if carries and (len(message) < 2 or not isinstance(message[1], bytes)):
