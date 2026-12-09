@@ -9,7 +9,7 @@ description: "Project every outer value to a Node and send the DATA of every inn
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_higher_order.py:223`
+**Source:** `src/graphrefly/operators/_higher_order.py:224`
 
 ## Signature
 

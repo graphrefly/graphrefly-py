@@ -9,7 +9,7 @@ description: "Project an outer value only when no inner is held, and ignore the 
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_higher_order.py:258`
+**Source:** `src/graphrefly/operators/_higher_order.py:259`
 
 ## Signature
 

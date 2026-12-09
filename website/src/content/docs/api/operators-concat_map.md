@@ -9,7 +9,7 @@ description: "Hold one inner at a time: project an outer value when none is held
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_higher_order.py:244`
+**Source:** `src/graphrefly/operators/_higher_order.py:245`
 
 ## Signature
 
