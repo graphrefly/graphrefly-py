@@ -23,6 +23,7 @@ from graphrefly._facade import (
     SetupCallback,
     State,
     _over,
+    _refuse_unbuilt,
 )
 from graphrefly.exceptions import GraphReflyValueError
 
@@ -674,8 +675,7 @@ def _restore_owner(config: Any, at: RecipeContext) -> tuple[NodeCallback, SetupC
     # Built over its own dependencies, then its inner and its restart state (R-checkpoint@4).
     built_over = (*config["deps"], f"{at.name}/inner", f"{at.name}/restart")
     if at.deps != built_over:
-        msg = f"restartable: its dependencies are {list(built_over)}"
-        raise GraphReflyValueError(msg)
+        _refuse_unbuilt()
     retry = RetryPolicy(**config["retry"])
     return _owner(at.graph, at.name, list(config["deps"]), config["rounds"], retry)
 
@@ -683,16 +683,15 @@ def _restore_owner(config: Any, at: RecipeContext) -> tuple[NodeCallback, SetupC
 def _restore_holder(config: Any, at: RecipeContext) -> tuple[NodeCallback, SetupCallback]:
     # Built over its input and its own demand state (R-checkpoint@4).
     if len(at.deps) != 2 or at.deps[1] != f"{at.name}/demand" or at.deps[0] == at.deps[1]:
-        msg = f"pullable: its dependencies are an input and {at.name}/demand"
-        raise GraphReflyValueError(msg)
+        _refuse_unbuilt()
     serve, _setup = at.make(config["serve"]["ref"], config["serve"]["config"], at.name)
     return _holder_run(serve), _holder_setup  # type: ignore[arg-type]
 
 
 #: Every module recipe reference with its factory, for ``restore_graph``'s registry.
 MODULE_RECIPES: Mapping[str, Any] = {
-    "pause.pausable": _over("pausable", 2, lambda _config, _at: _pausable_run),
-    "history": _over("history", 1, lambda config, _at: _history_run(config["n"])),
+    "pause.pausable": _over(2, lambda _config, _at: _pausable_run),
+    "history": _over(1, lambda config, _at: _history_run(config["n"])),
     "demand.holder": _restore_holder,
     "restart.owner": _restore_owner,
 }

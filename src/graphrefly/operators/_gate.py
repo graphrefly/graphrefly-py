@@ -71,8 +71,8 @@ def pause(g: Graph, src: Node[Any], locks: Node[Any], *, name: str | None = None
 
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
-    "operators.valve": over("valve", 2, lambda _config, _at: _valve_run),
-    "operators.pause": over("pause", 2, lambda _config, _at: _pausable_run),
+    "operators.valve": over(2, lambda _config, _at: _valve_run),
+    "operators.pause": over(2, lambda _config, _at: _pausable_run),
 }
 
 __all__ = ["pause", "valve"]

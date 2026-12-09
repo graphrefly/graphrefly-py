@@ -271,7 +271,7 @@ def exhaust_map(
 
 def _restore(mode: str) -> Callable[[Any, RecipeContext], Any]:
     def factory(config: Any, at: RecipeContext) -> Any:
-        restored_over(at, at.name, 1)
+        restored_over(at, 1)
         capacity = config.get("capacity") if mode == "merge" else None
         if capacity is not None and (
             isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1

@@ -115,8 +115,15 @@ def _built_in(node: dict[str, Any]) -> bool:
     return recipe is not None and ("." in recipe["ref"] or recipe["ref"] == "history")
 
 
+# Every such refusal gives one reason, the same in every package (graphrefly:D836; the root's
+# spec/fixtures/d797-rereview.v1.json, checkpointReasons.unbuiltDependencies).
+UNBUILT_DEPENDENCIES = "its dependencies are not those building it would give"
+
+
 def _refused(checkpoint: dict[str, Any], name: str, deps: list[str]) -> None:
-    with pytest.raises(GraphReflyRestoreError, match=rf"^not restorable: {name}: "):
+    with pytest.raises(
+        GraphReflyRestoreError, match=rf"^not restorable: {name}: {UNBUILT_DEPENDENCIES}$"
+    ):
         _restore(_edited(checkpoint, name, deps))
 
 
@@ -160,11 +167,8 @@ def test_c61_a_restore_refuses_dependencies_a_builder_never_gives() -> None:
 
 def test_c61_a_derived_is_refused_over_no_dependency_and_over_one_twice() -> None:
     checkpoint = _every_recipe()
-    refused = "^not restorable: derived: derived: "
-    with pytest.raises(GraphReflyRestoreError, match=refused + "it takes one input at least"):
-        _restore(_edited(checkpoint, "derived", []))
-    with pytest.raises(GraphReflyRestoreError, match=refused + "its inputs are distinct nodes"):
-        _restore(_edited(checkpoint, "derived", ["a", "a"]))
+    _refused(checkpoint, "derived", [])
+    _refused(checkpoint, "derived", ["a", "a"])
 
 
 def test_c61_the_api_names_the_dependencies_a_factory_is_given() -> None:

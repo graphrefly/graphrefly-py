@@ -427,7 +427,7 @@ def timeout(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> No
 
 def _factory(contract: str) -> Callable[[Any, RecipeContext], Any]:
     def make(config: Any, at: RecipeContext) -> Any:
-        restored_over(at, contract, 1)
+        restored_over(at, 1)
         ms = config.get("ms") if isinstance(config, dict) else None
         return _MAKERS[contract](_ms(contract, ms), _clock_of(contract, at.graph))
 

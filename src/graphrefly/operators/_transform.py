@@ -105,11 +105,9 @@ def tap(
 
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
-    "operators.map": over("map", 1, lambda config, at: _map_run(callback_of(at, config.get("f")))),
-    "operators.filter": over(
-        "filter", 1, lambda config, at: _filter_run(callback_of(at, config.get("p")))
-    ),
-    "operators.tap": over("tap", 1, lambda config, at: _tap_run(callback_of(at, config.get("f")))),
+    "operators.map": over(1, lambda config, at: _map_run(callback_of(at, config.get("f")))),
+    "operators.filter": over(1, lambda config, at: _filter_run(callback_of(at, config.get("p")))),
+    "operators.tap": over(1, lambda config, at: _tap_run(callback_of(at, config.get("f")))),
 }
 
 __all__ = ["filter", "map", "tap"]

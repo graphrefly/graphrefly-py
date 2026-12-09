@@ -132,6 +132,10 @@ def _received(graph: Graph, node_id: str, deps: Sequence[str]) -> list[dict[str,
 # Why a capture refuses a node whose factory holds a transport open (graphrefly-py:D39).
 LIVE_CONNECTION: Final = "a live connection is not restored"
 _LOCAL_ONLY: Final = "local-only, built or replaced without a recipe"
+# A restore refuses a node over dependencies building it would not give it with this one reason,
+# the same in every package (R-checkpoint@4, graphrefly:D836; the root's
+# spec/fixtures/d797-rereview.v1.json, checkpointReasons.unbuiltDependencies).
+UNBUILT_DEPENDENCIES: Final = "its dependencies are not those building it would give"
 
 
 def _reference(recipe_value: object) -> str | None:

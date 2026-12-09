@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from graphrefly import DATA, ERROR, Ctx, Graph, GraphReflyRestoreError, Recipe, restore_graph
+from graphrefly import operators as op
 
 
 def quiet_terminal() -> dict[str, object]:
@@ -226,7 +227,23 @@ def checkpoint_reasons() -> dict[str, str]:
             reasons[case] = reason
         else:
             raise AssertionError(f"{case}: restore unexpectedly succeeded")
+    reasons["unbuiltDependencies"] = unbuilt_dependencies()
     return reasons
+
+
+def unbuilt_dependencies() -> str:
+    """A take restored over one dependency twice (R-checkpoint@4, graphrefly:D836)."""
+    with Graph() as graph:
+        op.take(graph, graph.state(1, name="a"), 2, name="n")
+        checkpoint = graph.checkpoint()
+    next(node for node in checkpoint["nodes"] if node["id"] == "n")["deps"] = ["a", "a"]
+    try:
+        restore_graph(checkpoint, registry=op.OPERATOR_RECIPES)
+    except GraphReflyRestoreError as error:
+        prefix = "not restorable: n: "
+        assert str(error).startswith(prefix), str(error)
+        return str(error)[len(prefix) :]
+    raise AssertionError("unbuiltDependencies: restore unexpectedly succeeded")
 
 
 def main() -> None:
@@ -247,8 +264,11 @@ def main() -> None:
         fixture = json.loads(Path(sys.argv[1]).read_text())
         expected = fixture["probeExpected"]
         assert result == expected, (result, expected)
+        # Every reason the fixture gives is compared; one a pinned fixture does not give yet,
+        # as a root before graphrefly:D836 lacks unbuiltDependencies, is not.
         reasons = checkpoint_reasons()
-        assert reasons == fixture["checkpointReasons"], (reasons, fixture["checkpointReasons"])
+        given = {key: reasons[key] for key in fixture["checkpointReasons"]}
+        assert given == fixture["checkpointReasons"], (given, fixture["checkpointReasons"])
     print(json.dumps(result, sort_keys=True))
 
 

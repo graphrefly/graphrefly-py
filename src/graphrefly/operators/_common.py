@@ -8,13 +8,22 @@ from inspect import isasyncgenfunction, iscoroutinefunction
 from typing import Any, Final
 
 from graphrefly import _kernel as _k
-from graphrefly._facade import Graph, Node, Recipe, RecipeContext, _over, _restored_over
+from graphrefly._facade import (
+    Graph,
+    Node,
+    Recipe,
+    RecipeContext,
+    _over,
+    _refuse_unbuilt,
+    _restored_over,
+)
 from graphrefly._sentinel import SENTINEL
 from graphrefly.exceptions import GraphReflyValueError
 
 #: Refuses a restored node's saved dependencies that building it would not give it
 #: (R-checkpoint@4, graphrefly:D836).
 restored_over = _restored_over
+refuse_unbuilt = _refuse_unbuilt
 #: A recipe factory that refuses those dependencies first.
 over = _over
 

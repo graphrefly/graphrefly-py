@@ -20,7 +20,7 @@ from typing import Any
 from graphrefly import _kernel as _k
 from graphrefly._facade import Ctx, Dep, Graph, Node, Recipe, RecipeContext
 from graphrefly.exceptions import GraphReflyValueError
-from graphrefly.operators._common import MANUAL, check_distinct, data, over, place
+from graphrefly.operators._common import MANUAL, check_distinct, data, over, place, refuse_unbuilt
 
 
 def _occurrences(dep: Dep) -> list[object]:
@@ -247,19 +247,16 @@ def _restore_concat(at: RecipeContext, config: object) -> Callable[[Ctx], None]:
     run = _concat_run(at.graph, sources)
     assert isinstance(sources, list)  # _concat_run refused any other
     if at.deps != (sources[0],):
-        msg = "concat: it depends on the first of its sources"
-        raise GraphReflyValueError(msg)
+        refuse_unbuilt()
     return run
 
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
-    "operators.merge": over("merge", None, lambda _config, _at: _merge_run),
-    "operators.withLatestFrom": over(
-        "withLatestFrom", None, lambda _config, _at: _with_latest_from_run, at_least=2
-    ),
-    "operators.zip": over("zip", None, lambda _config, _at: _zip_run),
+    "operators.merge": over(None, lambda _config, _at: _merge_run),
+    "operators.withLatestFrom": over(None, lambda _config, _at: _with_latest_from_run, at_least=2),
+    "operators.zip": over(None, lambda _config, _at: _zip_run),
     "operators.concat": lambda config, at: _restore_concat(at, config),
-    "operators.race": over("race", None, lambda _config, at: _race_run(at.graph)),
+    "operators.race": over(None, lambda _config, at: _race_run(at.graph)),
 }
 
 __all__ = ["concat", "merge", "race", "with_latest_from", "zip"]

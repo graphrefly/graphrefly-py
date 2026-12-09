@@ -118,7 +118,7 @@ def pairwise(g: Graph, src: Node[Any], *, name: str | None = None) -> Node[Any]:
 
 
 def _restore_distinct(config: Any, at: RecipeContext) -> Any:
-    restored_over(at, "distinctUntilChanged", 1)
+    restored_over(at, 1)
     # A saved configuration says which it was: no equality, or a callback's recipe.
     if not isinstance(config, dict) or "equal" not in config:
         msg = f"{at.name}: its recipe says neither an equality nor that there is none"
@@ -130,7 +130,7 @@ def _restore_distinct(config: Any, at: RecipeContext) -> Any:
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
     "operators.distinctUntilChanged": _restore_distinct,
-    "operators.pairwise": over("pairwise", 1, lambda _config, _at: _pairwise_run),
+    "operators.pairwise": over(1, lambda _config, _at: _pairwise_run),
 }
 
 __all__ = ["distinct_until_changed", "pairwise"]

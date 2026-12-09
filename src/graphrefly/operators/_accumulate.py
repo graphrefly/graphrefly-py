@@ -126,7 +126,7 @@ def _restore(
     ref: str, build: Callable[[Reducer, object], Callable[[Ctx], None]]
 ) -> Callable[[Any, RecipeContext], Any]:
     def factory(config: Any, at: RecipeContext) -> Any:
-        restored_over(at, ref.removeprefix("operators."), 1)
+        restored_over(at, 1)
         if not isinstance(config, dict) or "seed" not in config:
             msg = f"{at.name}: its {ref} recipe has no seed"
             raise GraphReflyValueError(msg)

@@ -147,32 +147,34 @@ class RecipeContext:
     deps: tuple[str, ...] = ()
 
 
+def _refuse_unbuilt() -> NoReturn:
+    """Refuse a restored node's saved dependencies that building it would not give it, with
+    the reason every package gives (R-checkpoint@4, graphrefly:D836)."""
+
+    raise GraphReflyValueError(_checkpoint.UNBUILT_DEPENDENCIES)
+
+
 def _restored_over(
-    at: RecipeContext, where: str, count: int | None = None, *, at_least: int = 1
+    at: RecipeContext | _checkpoint.RecipeContext, count: int | None = None, *, at_least: int = 1
 ) -> None:
     """Refuse the saved dependencies of a restored node that building it would not give
     it: a number it does not take, or one given twice (R-checkpoint@4, graphrefly:D836)."""
 
     deps = at.deps
     if count is not None and len(deps) != count:
-        msg = f"{where}: it takes {count} input{'' if count == 1 else 's'}, got {len(deps)}"
-        raise GraphReflyValueError(msg)
+        _refuse_unbuilt()
     if count is None and len(deps) < at_least:
-        msg = f"{where}: it takes {at_least} input{'' if at_least == 1 else 's'} at least"
-        raise GraphReflyValueError(msg)
+        _refuse_unbuilt()
     if len(set(deps)) != len(deps):
-        msg = f"{where}: its inputs are distinct nodes"
-        raise GraphReflyValueError(msg)
+        _refuse_unbuilt()
 
 
-def _over[F: Callable[..., Any]](
-    where: str, count: int | None, factory: F, *, at_least: int = 1
-) -> F:
+def _over[F: Callable[..., Any]](count: int | None, factory: F, *, at_least: int = 1) -> F:
     """``factory``, refusing first the saved dependencies building its node would not give
     it (R-checkpoint@4)."""
 
     def checked(config: Any, at: RecipeContext) -> Any:
-        _restored_over(at, where, count, at_least=at_least)
+        _restored_over(at, count, at_least=at_least)
         return factory(config, at)
 
     return cast("F", checked)
@@ -1527,12 +1529,7 @@ def restore_graph(
         def make(config: object, at: _checkpoint.RecipeContext) -> _checkpoint.Built:
             sugar = sugar_of.get(at.id)
             if sugar == "derived":  # refused as building it is (R-checkpoint@4, O-derived@2)
-                if not at.deps:
-                    msg = "derived: it takes one input at least"
-                    raise GraphReflyValueError(msg)
-                if len(set(at.deps)) != len(at.deps):
-                    msg = "derived: its inputs are distinct nodes"
-                    raise GraphReflyValueError(msg)
+                _restored_over(at)
             callback, setup = build(ref, config, at.id)
             if sugar is not None:  # a derived, effect or producer: the same gate again
                 if setup is not None:

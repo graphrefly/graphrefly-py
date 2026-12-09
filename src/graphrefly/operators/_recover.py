@@ -197,7 +197,6 @@ def repeat(
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
     "operators.catchError": over(
-        "catchError",
         1,
         lambda config, at: _catch_run(at.graph, at.name, callback_of(at, config.get("handler"))),
     ),
