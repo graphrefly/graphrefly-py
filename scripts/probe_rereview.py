@@ -264,11 +264,12 @@ def main() -> None:
         fixture = json.loads(Path(sys.argv[1]).read_text())
         expected = fixture["probeExpected"]
         assert result == expected, (result, expected)
-        # Every reason the fixture gives is compared; one a pinned fixture does not give yet,
-        # as a root before graphrefly:D836 lacks unbuiltDependencies, is not.
+        # The fixture gives exactly these reasons, unbuiltDependencies (graphrefly:D836)
+        # among them, and each is the one this package gives.
         reasons = checkpoint_reasons()
-        given = {key: reasons[key] for key in fixture["checkpointReasons"]}
-        assert given == fixture["checkpointReasons"], (given, fixture["checkpointReasons"])
+        given = fixture["checkpointReasons"]
+        assert set(given) == set(reasons), (sorted(given), sorted(reasons))
+        assert given == reasons, (given, reasons)
     print(json.dumps(result, sort_keys=True))
 
 
