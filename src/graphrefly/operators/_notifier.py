@@ -19,7 +19,14 @@ from typing import Any
 
 from graphrefly import _kernel as _k
 from graphrefly._facade import Ctx, Dep, Graph, Node, Recipe, RecipeContext
-from graphrefly.operators._common import MANUAL, check_count, check_distinct, data, place
+from graphrefly.operators._common import (
+    MANUAL,
+    check_count,
+    check_distinct,
+    data,
+    over,
+    place,
+)
 
 
 def _occurrences(dep: Dep) -> list[object]:
@@ -201,10 +208,12 @@ def _n_of(config: object) -> Any:
 
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
-    "operators.sample": lambda _config, _at: _sample_run,
-    "operators.takeUntil": lambda _config, _at: _take_until_run,
-    "operators.buffer": lambda _config, _at: _buffer_run,
-    "operators.bufferCount": lambda config, _at: _buffer_count_run(_n_of(config)),
+    "operators.sample": over("sample", 2, lambda _config, _at: _sample_run),
+    "operators.takeUntil": over("takeUntil", 2, lambda _config, _at: _take_until_run),
+    "operators.buffer": over("buffer", 2, lambda _config, _at: _buffer_run),
+    "operators.bufferCount": over(
+        "bufferCount", 1, lambda config, _at: _buffer_count_run(_n_of(config))
+    ),
 }
 
 __all__ = ["buffer", "buffer_count", "sample", "take_until"]

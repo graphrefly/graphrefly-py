@@ -27,7 +27,7 @@ from graphrefly._clock import Clock
 from graphrefly._facade import Ctx, Dep, Graph, Node, Recipe, RecipeContext
 from graphrefly._kernel.signal import Signal
 from graphrefly.exceptions import GraphReflyValueError
-from graphrefly.operators._common import MANUAL, data, place
+from graphrefly.operators._common import MANUAL, data, place, restored_over
 
 type _Run = Callable[[Ctx], None]
 type _Setup = Callable[[Ctx], None]
@@ -427,6 +427,7 @@ def timeout(g: Graph, src: Node[Any], ms: int, *, name: str | None = None) -> No
 
 def _factory(contract: str) -> Callable[[Any, RecipeContext], Any]:
     def make(config: Any, at: RecipeContext) -> Any:
+        restored_over(at, contract, 1)
         ms = config.get("ms") if isinstance(config, dict) else None
         return _MAKERS[contract](_ms(contract, ms), _clock_of(contract, at.graph))
 

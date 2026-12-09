@@ -46,6 +46,7 @@ from graphrefly.operators._common import (
     callback_recipe,
     check_callable,
     place,
+    restored_over,
 )
 
 type _Gate = _AsyncCompletionGate | _QueuedCompletionGate
@@ -269,6 +270,7 @@ def latest_async(
 def _restored(config: Any, at: RecipeContext) -> Any:
     """The registry entry of ``latest_async``: its jobs run on the restored graph's runner."""
 
+    restored_over(at, "latestAsync", 1)
     saved = config.get("f") if isinstance(config, dict) else None
     return _latest_async(at.graph, callback_of(at, saved))
 

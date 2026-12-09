@@ -8,9 +8,15 @@ from inspect import isasyncgenfunction, iscoroutinefunction
 from typing import Any, Final
 
 from graphrefly import _kernel as _k
-from graphrefly._facade import Graph, Node, Recipe, RecipeContext
+from graphrefly._facade import Graph, Node, Recipe, RecipeContext, _over, _restored_over
 from graphrefly._sentinel import SENTINEL
 from graphrefly.exceptions import GraphReflyValueError
+
+#: Refuses a restored node's saved dependencies that building it would not give it
+#: (R-checkpoint@4, graphrefly:D836).
+restored_over = _restored_over
+#: A recipe factory that refuses those dependencies first.
+over = _over
 
 #: The root's contracts, which every operator's docstring links (graphrefly:D813).
 CONTRACTS: Final = "https://github.com/graphrefly/graphrefly/blob/main/operators/README.md"

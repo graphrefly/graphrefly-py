@@ -695,7 +695,7 @@ def _replace(run: Run, node_id: str, dep_ids: list[str]) -> None:
     table = registry()
 
     def make(ref: str, config: object, name: str) -> tuple[Any, Any]:
-        made = table[ref](config, RecipeContext(graph, name, make))
+        made = table[ref](config, RecipeContext(graph, name, make, tuple(dep_ids)))
         return made if isinstance(made, tuple) else (made, None)
 
     callback, setup = make(recipe.ref, recipe.config, node_id)

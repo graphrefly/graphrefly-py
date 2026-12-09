@@ -16,7 +16,7 @@ from typing import Any
 from graphrefly import _kernel as _k
 from graphrefly._facade import Ctx, Dep, Graph, Node, Recipe, RecipeContext
 from graphrefly._modules import _pausable_run
-from graphrefly.operators._common import MANUAL, check_distinct, data, place
+from graphrefly.operators._common import MANUAL, check_distinct, data, over, place
 
 
 def _ended(dep: Dep, kind: str) -> bool:
@@ -71,8 +71,8 @@ def pause(g: Graph, src: Node[Any], locks: Node[Any], *, name: str | None = None
 
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
-    "operators.valve": lambda _config, _at: _valve_run,
-    "operators.pause": lambda _config, _at: _pausable_run,
+    "operators.valve": over("valve", 2, lambda _config, _at: _valve_run),
+    "operators.pause": over("pause", 2, lambda _config, _at: _pausable_run),
 }
 
 __all__ = ["pause", "valve"]

@@ -48,11 +48,14 @@ class Built:
 @dataclass(frozen=True, slots=True)
 class RecipeContext:
     """What a factory is given besides its configuration: the graph being built, the
-    node's id, and ``make(ref, config, id)`` to build another registered recipe."""
+    node's id, ``make(ref, config, id)`` to build another registered recipe, and the node's
+    saved dependencies, for it to refuse those building it would not give it
+    (R-checkpoint@4)."""
 
     graph: Graph
     id: str
     make: Callable[[str, object, str], Built]
+    deps: tuple[str, ...] = ()
 
 
 type Factory = Callable[[Any, RecipeContext], NodeFn | Built]
@@ -511,11 +514,13 @@ def _restore_admitted(
         raise CheckpointError("restore: the graph to restore into is not empty")
     graph = into if into is not None else Graph(report=report)
 
+    deps_of = {node["id"]: tuple(node["deps"]) for node in admitted.nodes}
+
     def make(ref: str, config: object, node_id: str) -> Built:
         factory = registry.get(ref)
         if factory is None:
             raise _not_restorable(node_id, f"missing recipe {ref}")
-        built = factory(config, RecipeContext(graph, node_id, make))
+        built = factory(config, RecipeContext(graph, node_id, make, deps_of.get(node_id, ())))
         return built if isinstance(built, Built) else Built(built)
 
     for node in admitted.nodes:

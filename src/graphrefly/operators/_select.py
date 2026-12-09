@@ -27,6 +27,7 @@ from graphrefly.operators._common import (
     check_count,
     data,
     holds,
+    over,
     place,
 )
 
@@ -252,13 +253,19 @@ def _predicate_of(config: object, at: RecipeContext) -> Predicate:
 
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
-    "operators.take": lambda config, at: _take_run(check_count(at.name, _config(at, config, "n"))),
-    "operators.skip": lambda config, at: _skip_run(check_count(at.name, _config(at, config, "n"))),
-    "operators.takeWhile": lambda config, at: _take_while_run(
-        callback_of(at, _config(at, config, "p"))
+    "operators.take": over(
+        "take", 1, lambda config, at: _take_run(check_count(at.name, _config(at, config, "n")))
     ),
-    "operators.first": lambda config, at: _first_run(_predicate_of(config, at)),
-    "operators.last": lambda config, at: _last_run(_predicate_of(config, at)),
+    "operators.skip": over(
+        "skip", 1, lambda config, at: _skip_run(check_count(at.name, _config(at, config, "n")))
+    ),
+    "operators.takeWhile": over(
+        "takeWhile",
+        1,
+        lambda config, at: _take_while_run(callback_of(at, _config(at, config, "p"))),
+    ),
+    "operators.first": over("first", 1, lambda config, at: _first_run(_predicate_of(config, at))),
+    "operators.last": over("last", 1, lambda config, at: _last_run(_predicate_of(config, at))),
 }
 
 __all__ = ["first", "last", "skip", "take", "take_while"]

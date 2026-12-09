@@ -28,6 +28,7 @@ from graphrefly.operators._common import (
     check_callable,
     check_distinct,
     data,
+    over,
     place,
 )
 from graphrefly.operators._higher_order import errored, node_result, place_relay
@@ -195,8 +196,10 @@ def repeat(
 
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
-    "operators.catchError": lambda config, at: _catch_run(
-        at.graph, at.name, callback_of(at, config.get("handler"))
+    "operators.catchError": over(
+        "catchError",
+        1,
+        lambda config, at: _catch_run(at.graph, at.name, callback_of(at, config.get("handler"))),
     ),
     # The restart module's owner, so OPERATOR_RECIPES alone restores a retry or a repeat.
     _OWNER_REF: MODULE_RECIPES[_OWNER_REF],

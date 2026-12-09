@@ -28,6 +28,7 @@ from graphrefly.operators._common import (
     check_callable,
     data,
     place,
+    restored_over,
 )
 
 #: The recipe of an inner: a relay over the node a callback returned.
@@ -270,6 +271,7 @@ def exhaust_map(
 
 def _restore(mode: str) -> Callable[[Any, RecipeContext], Any]:
     def factory(config: Any, at: RecipeContext) -> Any:
+        restored_over(at, at.name, 1)
         capacity = config.get("capacity") if mode == "merge" else None
         if capacity is not None and (
             isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1

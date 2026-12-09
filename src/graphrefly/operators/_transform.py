@@ -14,6 +14,7 @@ from graphrefly.operators._common import (
     check_callable,
     data,
     holds,
+    over,
     place,
 )
 
@@ -104,9 +105,11 @@ def tap(
 
 
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
-    "operators.map": lambda config, at: _map_run(callback_of(at, config.get("f"))),
-    "operators.filter": lambda config, at: _filter_run(callback_of(at, config.get("p"))),
-    "operators.tap": lambda config, at: _tap_run(callback_of(at, config.get("f"))),
+    "operators.map": over("map", 1, lambda config, at: _map_run(callback_of(at, config.get("f")))),
+    "operators.filter": over(
+        "filter", 1, lambda config, at: _filter_run(callback_of(at, config.get("p")))
+    ),
+    "operators.tap": over("tap", 1, lambda config, at: _tap_run(callback_of(at, config.get("f")))),
 }
 
 __all__ = ["filter", "map", "tap"]

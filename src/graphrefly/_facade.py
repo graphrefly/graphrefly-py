@@ -136,12 +136,46 @@ class Recipe:
 @dataclass(frozen=True, slots=True)
 class RecipeContext:
     """What a recipe factory gets besides its config: the graph being restored, the
-    node's name, and ``make(ref, config, name)``, which builds another registered recipe
-    and returns its ``(callback, setup)`` (R-checkpoint)."""
+    node's name, ``make(ref, config, name)``, which builds another registered recipe
+    and returns its ``(callback, setup)``, and the names of the node's saved dependencies.
+    A factory refuses dependencies building its node would not give it, and the restore
+    then refuses the node (R-checkpoint@4)."""
 
     graph: Graph
     name: str
     make: Callable[[str, object, str], tuple[NodeCallback, SetupCallback | None]]
+    deps: tuple[str, ...] = ()
+
+
+def _restored_over(
+    at: RecipeContext, where: str, count: int | None = None, *, at_least: int = 1
+) -> None:
+    """Refuse the saved dependencies of a restored node that building it would not give
+    it: a number it does not take, or one given twice (R-checkpoint@4, graphrefly:D836)."""
+
+    deps = at.deps
+    if count is not None and len(deps) != count:
+        msg = f"{where}: it takes {count} input{'' if count == 1 else 's'}, got {len(deps)}"
+        raise GraphReflyValueError(msg)
+    if count is None and len(deps) < at_least:
+        msg = f"{where}: it takes {at_least} input{'' if at_least == 1 else 's'} at least"
+        raise GraphReflyValueError(msg)
+    if len(set(deps)) != len(deps):
+        msg = f"{where}: its inputs are distinct nodes"
+        raise GraphReflyValueError(msg)
+
+
+def _over[F: Callable[..., Any]](
+    where: str, count: int | None, factory: F, *, at_least: int = 1
+) -> F:
+    """``factory``, refusing first the saved dependencies building its node would not give
+    it (R-checkpoint@4)."""
+
+    def checked(config: Any, at: RecipeContext) -> Any:
+        _restored_over(at, where, count, at_least=at_least)
+        return factory(config, at)
+
+    return cast("F", checked)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1469,6 +1503,7 @@ def restore_graph(
     except _checkpoint.CheckpointError as error:
         raise GraphReflyRestoreError(str(error)) from error
     graph = Graph(report=report, clock=clock, runner=runner, require_recipe=require_recipe)
+    deps_of = {node["id"]: tuple(node["deps"]) for node in admitted.nodes}
 
     def build(
         ref: str, config: object, node_name: str
@@ -1476,7 +1511,7 @@ def restore_graph(
         factory = registry.get(ref)
         if factory is None:
             raise GraphReflyRestoreError(f"not restorable: {node_name}: missing recipe {ref}")
-        made = factory(config, RecipeContext(graph, node_name, build))
+        made = factory(config, RecipeContext(graph, node_name, build, deps_of.get(node_name, ())))
         if isinstance(made, tuple) and len(made) != 2:
             msg = f"recipe {ref} must give a callback, or a (callback, setup) pair"
             raise GraphReflyRestoreError(msg)
@@ -1490,8 +1525,15 @@ def restore_graph(
 
     def adapt(ref: str) -> _checkpoint.Factory:
         def make(config: object, at: _checkpoint.RecipeContext) -> _checkpoint.Built:
-            callback, setup = build(ref, config, at.id)
             sugar = sugar_of.get(at.id)
+            if sugar == "derived":  # refused as building it is (R-checkpoint@4, O-derived@2)
+                if not at.deps:
+                    msg = "derived: it takes one input at least"
+                    raise GraphReflyValueError(msg)
+                if len(set(at.deps)) != len(at.deps):
+                    msg = "derived: its inputs are distinct nodes"
+                    raise GraphReflyValueError(msg)
+            callback, setup = build(ref, config, at.id)
             if sugar is not None:  # a derived, effect or producer: the same gate again
                 if setup is not None:
                     msg = f"recipe {ref} for the {sugar} {at.id} gives a setup; sugar has none"

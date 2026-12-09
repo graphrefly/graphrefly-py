@@ -1,0 +1,182 @@
+"""A restore refuses a node over dependencies building it would not give it (R-checkpoint@4,
+graphrefly:D836, C-61).
+
+Every built-in recipe of the package is built once; each node's saved dependencies are then
+edited, one edit per restore, as a checkpoint edited by hand would have them.
+"""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+import pytest
+
+import graphrefly as api
+from graphrefly import Graph, ManualClock, Node, Recipe, restore_graph
+from graphrefly import operators as op
+from graphrefly._modules import MODULE_RECIPES, history, pausable, pullable
+from graphrefly.exceptions import GraphReflyRestoreError
+
+
+class _Runner:
+    """A runner that keeps the jobs it is given and runs none."""
+
+    def spawn(self, job: Callable[[], Awaitable[None]]) -> object:
+        return None
+
+
+def _forward(ctx: Any) -> None:
+    for values in ctx.deps[0].waves:
+        if values:
+            ctx.down([("DATA", value) for value in values])
+
+
+_HOST_RECIPES: dict[str, Any] = {
+    "id": lambda _config, _at: lambda value: value,
+    "yes": lambda _config, _at: lambda _value: True,
+    "add": lambda _config, _at: lambda acc, value: acc + value,
+    "sum": lambda _config, _at: lambda p, q: p + q,
+    "job": lambda _config, _at: lambda value, _signal: value,
+    "follow": lambda _config, at: lambda _value: at.graph.find("b"),
+    "page": lambda _config, _at: lambda ctx, _params: None,
+    "fwd": lambda _config, _at: _forward,
+}
+_REGISTRY: dict[str, Any] = {**op.OPERATOR_RECIPES, **MODULE_RECIPES, **_HOST_RECIPES}
+
+
+def _every_recipe() -> dict[str, Any]:
+    g = Graph(runner=_Runner(), clock=ManualClock())
+    a = g.state(1, name="a")
+    b = g.state(2, name="b")
+    g.state(9, name="x")
+    op.merge(g, [a, b], name="merge")
+    op.with_latest_from(g, a, [b], name="withLatestFrom")
+    op.zip(g, [a, b], name="zip")
+    op.concat(g, [a, b], name="concat")
+    op.race(g, [a, b], name="race")
+    op.map(g, a, lambda v: v, name="map", recipe=Recipe("id"))
+    op.filter(g, a, lambda _v: True, name="filter", recipe=Recipe("yes"))
+    op.tap(g, a, lambda v: v, name="tap", recipe=Recipe("id"))
+    op.scan(g, a, lambda acc, v: acc + v, 0, name="scan", recipe=Recipe("add"))
+    op.reduce(g, a, lambda acc, v: acc + v, 0, name="reduce", recipe=Recipe("add"))
+    op.distinct_until_changed(g, a, name="distinctUntilChanged")
+    op.pairwise(g, a, name="pairwise")
+    op.take(g, a, 2, name="take")
+    op.skip(g, a, 1, name="skip")
+    op.take_while(g, a, lambda _v: True, name="takeWhile", recipe=Recipe("yes"))
+    op.first(g, a, name="first")
+    op.last(g, a, name="last")
+    g.derived([a, b], lambda p, q: p + q, "derived", recipe=Recipe("sum"))
+    op.valve(g, a, b, name="valve")
+    op.pause(g, a, g.state([], name="locks"), name="pause")
+    op.sample(g, a, b, name="sample")
+    op.take_until(g, a, b, name="takeUntil")
+    op.buffer(g, a, b, name="buffer")
+    op.buffer_count(g, a, 2, name="bufferCount")
+    op.debounce(g, a, 5, name="debounce")
+    op.throttle(g, a, 5, name="throttle")
+    op.audit_time(g, a, 5, name="auditTime")
+    op.delay(g, a, 5, name="delay")
+    op.buffer_time(g, a, 5, name="bufferTime")
+    op.timeout(g, a, 5, name="timeout")
+    op.catch_error(g, a, lambda _e: b, name="catchError", recipe=Recipe("follow"))
+    op.latest_async(g, a, lambda v, _s: v, name="latestAsync", recipe=Recipe("job"))
+    op.concat_map(g, a, lambda _v: b, name="concatMap", recipe=Recipe("follow"))
+    op.switch_map(g, a, lambda _v: b, name="switchMap", recipe=Recipe("follow"))
+    op.merge_map(g, a, lambda _v: b, name="mergeMap", recipe=Recipe("follow"))
+    op.exhaust_map(g, a, lambda _v: b, name="exhaustMap", recipe=Recipe("follow"))
+
+    def inner(graph: Graph, deps: list[Node[Any]], name: str) -> Node[Any]:
+        return graph.node(deps, _forward, name, recipe=Recipe("fwd"))
+
+    op.retry(g, [a], inner, max_attempts=2, name="retry")
+    pausable(g, a, "pausable")
+    history(g, a, 3, "history")
+    pullable(g, a, lambda _ctx, _params: None, "holder", recipe=Recipe("page"))
+    return g.checkpoint()
+
+
+def _restore(checkpoint: dict[str, Any]) -> Graph:
+    return restore_graph(checkpoint, registry=_REGISTRY, runner=_Runner(), clock=ManualClock())
+
+
+def _edited(checkpoint: dict[str, Any], name: str, deps: list[str]) -> dict[str, Any]:
+    edited = copy.deepcopy(checkpoint)
+    next(n for n in edited["nodes"] if n["id"] == name)["deps"] = deps
+    return edited
+
+
+def _built_in(node: dict[str, Any]) -> bool:
+    """A node a built-in recipe builds; an inner of the host's own recipe is the host's to check."""
+
+    recipe = node.get("recipe")
+    return recipe is not None and ("." in recipe["ref"] or recipe["ref"] == "history")
+
+
+def _refused(checkpoint: dict[str, Any], name: str, deps: list[str]) -> None:
+    with pytest.raises(GraphReflyRestoreError, match=rf"^not restorable: {name}: "):
+        _restore(_edited(checkpoint, name, deps))
+
+
+def test_c61_every_built_in_recipe_restores_from_an_unedited_checkpoint() -> None:
+    checkpoint = _every_recipe()
+    built = {n["recipe"]["ref"] for n in checkpoint["nodes"] if n.get("recipe")}
+    relays = {"operators.relay"}  # built from a node a callback gives, not by a builder
+    for ref in _REGISTRY:
+        if ("." in ref or ref == "history") and ref not in relays:
+            assert ref in built, f"{ref} is built in the graph"
+    _restore(checkpoint)
+
+
+def test_c61_a_restore_refuses_a_node_given_none_of_its_dependencies_or_one_of_them_twice() -> None:
+    checkpoint = _every_recipe()
+    for node in filter(_built_in, checkpoint["nodes"]):
+        _refused(checkpoint, node["id"], [])
+        _refused(checkpoint, node["id"], [*node["deps"], node["deps"][0]])
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["withLatestFrom", "valve", "pause", "sample", "takeUntil", "buffer", "pausable", "holder"],
+)
+def test_c61_a_restore_refuses_a_node_of_two_inputs_given_its_first_alone(name: str) -> None:
+    _refused(_every_recipe(), name, ["a"])
+
+
+def test_c61_a_restore_refuses_dependencies_a_builder_never_gives() -> None:
+    checkpoint = _every_recipe()
+    for node in checkpoint["nodes"]:
+        if _built_in(node) and len(node["deps"]) == 1:
+            _refused(checkpoint, node["id"], ["a", "x"])
+    _refused(checkpoint, "concat", ["b"])
+    _refused(checkpoint, "concat", ["x"])
+    _refused(checkpoint, "holder", ["a", "b"])
+    _refused(checkpoint, "retry", ["x", "retry/inner", "retry/restart"])
+    _restore(_edited(checkpoint, "merge", ["b", "x", "a"]))  # building can give it
+    _restore(_edited(checkpoint, "map", ["x"]))  # building can give it
+
+
+def test_c61_a_derived_is_refused_over_no_dependency_and_over_one_twice() -> None:
+    checkpoint = _every_recipe()
+    refused = "^not restorable: derived: derived: "
+    with pytest.raises(GraphReflyRestoreError, match=refused + "it takes one input at least"):
+        _restore(_edited(checkpoint, "derived", []))
+    with pytest.raises(GraphReflyRestoreError, match=refused + "its inputs are distinct nodes"):
+        _restore(_edited(checkpoint, "derived", ["a", "a"]))
+
+
+def test_c61_the_api_names_the_dependencies_a_factory_is_given() -> None:
+    seen: list[tuple[str, ...]] = []
+
+    def factory(_config: object, at: api.RecipeContext) -> Any:
+        seen.append(at.deps)
+        return lambda _value: 0
+
+    g = Graph()
+    a = g.state(1, name="a")
+    b = g.state(2, name="b")
+    g.derived([a, b], lambda p, q: p + q, "d", recipe=Recipe("f"))
+    restore_graph(g.checkpoint(), registry={"f": factory})
+    assert seen == [("a", "b")]
