@@ -16,7 +16,15 @@ import pytest
 import graphrefly as api
 from graphrefly import Graph, ManualClock, Node, Recipe, restore_graph
 from graphrefly import operators as op
-from graphrefly._modules import MODULE_RECIPES, history, pausable, pausable_of, pullable
+from graphrefly._modules import (
+    MODULE_RECIPES,
+    history,
+    pausable,
+    pausable_of,
+    pullable,
+    pullable_of,
+    restartable_of,
+)
 from graphrefly.exceptions import GraphReflyRestoreError
 
 
@@ -207,6 +215,29 @@ def test_c61_a_restore_refuses_a_pausable_whose_second_dependency_is_not_a_plain
     checkpoint = _every_recipe()
     _refused(checkpoint, "pausable", ["a", "concat"])  # the right count, the wrong role
     _restore(_edited(checkpoint, "pausable", ["x", "pausable/locks"]))  # another input
+
+
+@pytest.mark.parametrize(
+    ("owner", "control", "handle"),
+    [("holder", "holder/demand", pullable_of), ("retry", "retry/restart", restartable_of)],
+    ids=["demand", "restart"],
+)
+def test_c61_a_restore_refuses_a_holder_or_an_owner_whose_control_is_not_a_plain_state(
+    owner: str, control: str, handle: Callable[[Graph, str], object]
+) -> None:
+    """Its control record replaced by a computed node's under the same id, the restore gave
+    a graph whose handle then raised "is not a state" (Codex's third re-review of
+    2026-12-09, item E)."""
+
+    checkpoint = _every_recipe()
+    handle(_restore(checkpoint), owner)
+    edited = copy.deepcopy(checkpoint)
+    computed = {**next(n for n in edited["nodes"] if n["id"] == "history"), "id": control}
+    edited["nodes"] = [computed if n["id"] == control else n for n in edited["nodes"]]
+    with pytest.raises(
+        GraphReflyRestoreError, match=rf"^not restorable: {owner}: {UNBUILT_DEPENDENCIES}$"
+    ):
+        _restore(edited)
 
 
 def test_c61_two_pausables_over_one_lock_state_restore() -> None:

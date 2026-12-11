@@ -671,26 +671,36 @@ def restartable_of(graph: Graph, name: str) -> Restartable:
 # ---- restore -----------------------------------------------------------------------------------
 
 
+def _is_state(at: RecipeContext, name: str) -> bool:
+    # A dependency is built before the node over it, so a plain state is already there.
+    return any(node.id == name and node.kind == "state" for node in at.graph._kernel.describe())
+
+
 def _restore_pausable(_config: Any, at: RecipeContext) -> NodeCallback:
-    # Its second dependency is a plain state (R-pause@2), which the restore builds first.
-    locks = at.deps[1]
-    if not any(node.id == locks and node.kind == "state" for node in at.graph._kernel.describe()):
+    # Its second dependency is a plain state (R-pause@2).
+    if not _is_state(at, at.deps[1]):
         _refuse_unbuilt()
     return _pausable_run
 
 
 def _restore_owner(config: Any, at: RecipeContext) -> tuple[NodeCallback, SetupCallback]:
-    # Built over its own dependencies, then its inner and its restart state (R-checkpoint@4).
+    # Built over its own dependencies, then its inner and its restart state, a plain state
+    # (R-checkpoint@4).
     built_over = (*config["deps"], f"{at.name}/inner", f"{at.name}/restart")
-    if at.deps != built_over:
+    if at.deps != built_over or not _is_state(at, built_over[-1]):
         _refuse_unbuilt()
     retry = RetryPolicy(**config["retry"])
     return _owner(at.graph, at.name, list(config["deps"]), config["rounds"], retry)
 
 
 def _restore_holder(config: Any, at: RecipeContext) -> tuple[NodeCallback, SetupCallback]:
-    # Built over its input and its own demand state (R-checkpoint@4).
-    if len(at.deps) != 2 or at.deps[1] != f"{at.name}/demand" or at.deps[0] == at.deps[1]:
+    # Built over its input and its own demand state, a plain state (R-checkpoint@4).
+    if (
+        len(at.deps) != 2
+        or at.deps[1] != f"{at.name}/demand"
+        or at.deps[0] == at.deps[1]
+        or not _is_state(at, at.deps[1])
+    ):
         _refuse_unbuilt()
     serve, _setup = at.make(config["serve"]["ref"], config["serve"]["config"], at.name)
     return _holder_run(serve), _holder_setup  # type: ignore[arg-type]
