@@ -257,6 +257,14 @@ class _BadFrame(Exception):
     pass
 
 
+def _hashable(name: str) -> bool:
+    try:
+        hash(name)
+    except TypeError:
+        return False
+    return True
+
+
 @dataclass(frozen=True, slots=True)
 class _Checked:
     view: dict[str, _EdgeView]
@@ -285,9 +293,12 @@ def _view_after(
         if not isinstance(entry, WireEdgeArrays):
             raise _BadFrame("an edge entry is not WireEdgeArrays")
         edge = entry.edge_id
-        # Checked for type first: an unhashable one, a str subclass whose hash is None
-        # included, would raise TypeError in a set lookup and end the gate.
-        if type(edge) is not str or edge not in known:
+        # Checked for type first, with a reason that does not format the value: formatting
+        # an int past the conversion limit raises ValueError, and an unhashable str, one
+        # whose hash is None, raises TypeError in a set lookup; either would end the gate.
+        if not isinstance(edge, str):
+            raise _BadFrame("an edge id is not a str")
+        if not _hashable(edge) or edge not in known:
             raise _BadFrame(f"undeclared edge {edge}")
         if edge in seen:
             raise _BadFrame(f"edge {edge} twice")
@@ -307,7 +318,9 @@ def _view_after(
                 raise _BadFrame(f"edge {edge}: an array after its terminal")
             for index, message in enumerate(array):
                 kind = message[0] if isinstance(message, tuple) and message else None
-                if type(kind) is not str or kind not in _CROSSING:
+                if not isinstance(kind, str):
+                    raise _BadFrame(f"edge {edge}: a message type is not a str")
+                if not _hashable(kind) or kind not in _CROSSING:
                     raise _BadFrame(f"edge {edge}: {kind} does not cross")
                 carries = kind in (DATA, ERROR)
                 if carries and (len(message) < 2 or not isinstance(message[1], bytes)):

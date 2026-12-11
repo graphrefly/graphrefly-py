@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
@@ -301,8 +302,8 @@ def test_c1b_a_message_with_more_than_its_type_carries_refuses_the_whole_cause(
 @pytest.mark.parametrize(
     ("x", "reason"),
     [
-        (graphrefly.WireEdgeArrays("x", ((([],),),)), "edge x: [] does not cross"),
-        (graphrefly.WireEdgeArrays([], ((("DATA", b"v"),),)), "undeclared edge []"),  # type: ignore[arg-type]
+        (graphrefly.WireEdgeArrays("x", ((([],),),)), "edge x: a message type is not a str"),
+        (graphrefly.WireEdgeArrays([], ((("DATA", b"v"),),)), "an edge id is not a str"),  # type: ignore[arg-type]
     ],
     ids=["type", "edge"],
 )
@@ -380,6 +381,80 @@ def test_c1b_a_frame_whose_arrays_or_names_cannot_be_read_is_refused_whole(
         assert ys == []
         hand(WireEdgeCause("g", "s", 2, (valid,)))  # the next number, and no gap
         assert [i.kind for i in issues] == ["refused"]
+        assert ys == [b"good"]
+        assert group.inbound["y"].status.output == "open"
+
+
+class _Str(str):
+    pass
+
+
+class _Kind(StrEnum):
+    DATA = "DATA"
+
+
+@pytest.mark.parametrize(
+    "x",
+    [
+        graphrefly.WireEdgeArrays(_Str("y"), ((("DATA", b"yes"),),)),
+        graphrefly.WireEdgeArrays("y", (((_Kind.DATA, b"yes"),),)),
+    ],
+    ids=["edge", "type"],
+)
+def test_c1b_a_hashable_str_subclass_names_an_edge_or_a_message_type(x: Any) -> None:
+    """R-bridge@2: an edge id or a message type that is a hashable str subclass, a StrEnum
+    member included, is a str and crosses (Codex's third re-review of 2026-12-09, item D)."""
+
+    with Graph() as g:
+        deliver: list[Callable[[object], None]] = []
+
+        def open_(d: Callable[[object], None]) -> None:
+            deliver.append(d)
+
+        frames = frame_source(g, open_, name="frames")
+        group = wire_edge_group_in(g, group="g", frames=frames, edges=["x", "y"], name="in")
+        issues = collect(group.issues)
+        ys = collect(group.inbound["y"])
+        hand = deliver[-1]
+        hand(WireEdgeCause("g", "s", 1, (x,)))
+        hand(WireEdgeCause("g", "s", 2, (graphrefly.WireEdgeArrays("y", ((("DATA", b"next"),),)),)))
+        assert issues == []
+        assert ys == [b"yes", b"next"]
+
+
+@pytest.mark.parametrize(
+    ("x", "reason"),
+    [
+        (graphrefly.WireEdgeArrays(10**5000, ((("DATA", b"v"),),)), "an edge id is not a str"),  # type: ignore[arg-type]
+        (
+            graphrefly.WireEdgeArrays("x", (((10**5000, b"v"),),)),  # type: ignore[arg-type]
+            "edge x: a message type is not a str",
+        ),
+    ],
+    ids=["edge", "type"],
+)
+def test_c1b_a_refusal_reason_does_not_format_a_value_of_the_wrong_type(
+    x: Any, reason: str
+) -> None:
+    """R-bridge@2: an edge id or a message type that is not a str is refused with a fixed
+    reason; formatting an int past the conversion limit raised ValueError, which ended the
+    gate, so the next cause was never delivered (Codex's third re-review of 2026-12-09,
+    item D)."""
+
+    with Graph() as g:
+        deliver: list[Callable[[object], None]] = []
+
+        def open_(d: Callable[[object], None]) -> None:
+            deliver.append(d)
+
+        frames = frame_source(g, open_, name="frames")
+        group = wire_edge_group_in(g, group="g", frames=frames, edges=["x", "y"], name="in")
+        issues = collect(group.issues)
+        ys = collect(group.inbound["y"])
+        hand = deliver[-1]
+        hand(WireEdgeCause("g", "s", 1, (x,)))
+        hand(WireEdgeCause("g", "s", 2, (graphrefly.WireEdgeArrays("y", ((("DATA", b"good"),),)),)))
+        assert [(i.kind, i.cause, i.reason) for i in issues] == [("refused", 1, reason)]
         assert ys == [b"good"]
         assert group.inbound["y"].status.output == "open"
 
