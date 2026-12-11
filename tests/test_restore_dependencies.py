@@ -193,6 +193,30 @@ def test_c61_a_derived_is_refused_over_no_dependency_and_over_one_twice() -> Non
     _refused(checkpoint, "derived", ["a", "a"])
 
 
+def test_c61_a_producer_is_refused_over_a_dependency_before_its_factory_runs() -> None:
+    """A producer has no dependency; given one by an edited checkpoint it restored and sent
+    its value again on each of that input's waves (Codex's third re-review of 2026-12-09,
+    item F)."""
+
+    made: list[str] = []
+
+    def seven(_config: object, at: api.RecipeContext) -> Any:
+        made.append(at.name)
+        return lambda: 7
+
+    g = Graph()
+    g.state(1, name="a")
+    g.producer(lambda: 7, "p", recipe=Recipe("seven"))
+    checkpoint = g.checkpoint()
+    restore_graph(checkpoint, registry={"seven": seven})
+    assert made == ["p"]
+    with pytest.raises(
+        GraphReflyRestoreError, match=rf"^not restorable: p: {UNBUILT_DEPENDENCIES}$"
+    ):
+        restore_graph(_edited(checkpoint, "p", ["a"]), registry={"seven": seven})
+    assert made == ["p"]
+
+
 def test_c61_the_api_names_the_dependencies_a_factory_is_given() -> None:
     seen: list[tuple[str, ...]] = []
 

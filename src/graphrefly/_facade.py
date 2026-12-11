@@ -1528,8 +1528,12 @@ def restore_graph(
     def adapt(ref: str) -> _checkpoint.Factory:
         def make(config: object, at: _checkpoint.RecipeContext) -> _checkpoint.Built:
             sugar = sugar_of.get(at.id)
-            if sugar == "derived":  # refused as building it is (R-checkpoint@4, O-derived@2)
+            # Refused as building it is, before the factory runs (R-checkpoint@4): a derived
+            # over one dependency at least, each once (O-derived@2); a producer over none.
+            if sugar == "derived":
                 _restored_over(at)
+            elif sugar == "producer":
+                _restored_over(at, 0)
             callback, setup = build(ref, config, at.id)
             if sugar is not None:  # a derived, effect or producer: the same gate again
                 if setup is not None:
