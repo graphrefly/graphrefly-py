@@ -1524,16 +1524,20 @@ def restore_graph(
         return callback, setup
 
     sugar_of = _sugar_by_node({"nodes": admitted.nodes})
+    rewired = {node["id"] for node in admitted.nodes if (node["saved"] or {}).get("deps")}
 
     def adapt(ref: str) -> _checkpoint.Factory:
         def make(config: object, at: _checkpoint.RecipeContext) -> _checkpoint.Built:
             sugar = sugar_of.get(at.id)
             # Refused as building it is, before the factory runs (R-checkpoint@4): a derived
-            # over one dependency at least, each once (O-derived@2); a producer over none.
+            # over one dependency at least, each once (O-derived@2); a producer over none, and
+            # none rewired into its lifetime, as its callback has no ctx (graphrefly-py:D47).
             if sugar == "derived":
                 _restored_over(at)
             elif sugar == "producer":
                 _restored_over(at, 0)
+                if at.id in rewired:
+                    _refuse_unbuilt()
             callback, setup = build(ref, config, at.id)
             if sugar is not None:  # a derived, effect or producer: the same gate again
                 if setup is not None:

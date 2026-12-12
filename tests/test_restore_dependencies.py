@@ -223,6 +223,64 @@ def test_c61_a_producer_is_refused_over_a_dependency_before_its_factory_runs() -
     assert made == ["p"]
 
 
+@pytest.mark.parametrize("saved_deps", [["a"], ["a", "b"]], ids=["one", "two"])
+def test_c61_a_producer_is_refused_over_lifetime_dependencies_before_its_factory_runs(
+    saved_deps: list[str],
+) -> None:
+    """A producer's callback has no ctx, so nothing rewires it; a checkpoint of an active one
+    edited to hold lifetime dependencies restored, and sent the value again on each of their
+    waves (Codex's fourth re-review of 2026-12-11, finding 4; graphrefly-py:D47)."""
+
+    made: list[str] = []
+
+    def seven(_config: object, at: api.RecipeContext) -> Any:
+        made.append(at.name)
+        return lambda: 7
+
+    g = Graph()
+    g.state(1, name="a")
+    g.state(2, name="b")
+    g.retain(g.producer(lambda: 7, "p", recipe=Recipe("seven")))
+    checkpoint = g.checkpoint()
+    edited = copy.deepcopy(checkpoint)
+    saved = next(n for n in edited["nodes"] if n["id"] == "p")["saved"]
+    saved["deps"] = saved_deps
+    saved["inputs"] = [{"has": True, "values": [1], "ended": None} for _ in saved_deps]
+    with pytest.raises(
+        GraphReflyRestoreError, match=rf"^not restorable: p: {UNBUILT_DEPENDENCIES}$"
+    ):
+        restore_graph(edited, registry={"seven": seven})
+    assert made == []
+
+
+def test_c61_an_active_producer_restores_over_no_lifetime_dependency() -> None:
+    """As captured, and with an empty list named."""
+
+    g = Graph()
+    g.state(1, name="a")
+    g.retain(g.producer(lambda: 7, "p", recipe=Recipe("seven")))
+    checkpoint = g.checkpoint()
+    named = copy.deepcopy(checkpoint)
+    next(n for n in named["nodes"] if n["id"] == "p")["saved"]["deps"] = []
+    for cp in (checkpoint, named):
+        restored = restore_graph(cp, registry={"seven": lambda _config, _at: lambda: 7})
+        node, source = restored.find("p"), restored.find("a")
+        assert node is not None
+        values = _collect(node)
+        assert isinstance(source, api.State)
+        source.set(2)
+        assert values == [7]
+
+
+def test_c61_a_rewired_dynamic_node_restores_over_its_lifetime_dependencies() -> None:
+    """The producer's check is its own: an operator that rewires keeps the lifetime
+    dependencies it was captured with."""
+
+    checkpoint = _switch(cold=False)
+    assert any((n["saved"] or {}).get("deps") for n in checkpoint["nodes"])
+    _restore(checkpoint)
+
+
 def test_c61_the_api_names_the_dependencies_a_factory_is_given() -> None:
     seen: list[tuple[str, ...]] = []
 
