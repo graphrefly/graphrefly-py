@@ -40,7 +40,7 @@ U = TypeVar("U")
 R = TypeVar("R")
 
 
-_VERSION = "0.23.0"  # x-release-please-version
+_VERSION = "0.24.0"  # x-release-please-version
 
 
 _NO_DEFAULT = object()
