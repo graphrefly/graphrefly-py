@@ -16,11 +16,12 @@ no inner. switch_map settles its selection before anything of the held inner is 
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from collections.abc import Set as AbstractSet
 from typing import Any
 
 from graphrefly import _kernel as _k
-from graphrefly._facade import Ctx, Graph, Node, Recipe, RecipeContext
+from graphrefly._facade import Ctx, Graph, Node, Recipe, RecipeContext, _Admitting
 from graphrefly.exceptions import GraphReflyValueError
 from graphrefly.operators._common import (
     MANUAL,
@@ -79,8 +80,13 @@ def errored(dep: Any) -> bool:
 
 
 def _run(
-    graph: Graph, name: str, mode: str, capacity: int | None, project: Callable[[Any], Any]
-) -> Callable[[Ctx], None]:
+    graph: Graph,
+    name: str,
+    source_id: str,
+    mode: str,
+    capacity: int | None,
+    project: Callable[[Any], Any],
+) -> _Admitting:
     """The operator's function. Private state is ``{"inners", "queue", "done"}``: the inners
     held, each ``{"node", "follows"}``, in the order they were accepted; the outer values that
     wait, unprojected; and whether the outer has completed."""
@@ -170,7 +176,22 @@ def _run(
         if done and not inners:
             ctx.down([(_k.COMPLETE,)])  # a waiting value implies a held inner
 
-    return run
+    def admits(_state: object, deps: Sequence[str], computed: AbstractSet[str]) -> bool:
+        # Its source, then inners, each a computed node at a position of its own. The inners the
+        # state holds are not compared: a refused rewire, as to an inner that depends on the
+        # operator, leaves the state ahead of the dependencies.
+        def at_a_position(node: str) -> bool:
+            k = node.removeprefix(slot(0)) or "0"
+            return k.isdecimal() and int(k) < bound and node == slot(int(k)) and node in computed
+
+        held = deps[1:]
+        return (
+            list(deps[:1]) == [source_id]
+            and len(set(held)) == len(held)
+            and all(at_a_position(node) for node in held)
+        )
+
+    return _Admitting(run, admits)
 
 
 def _build(
@@ -198,7 +219,7 @@ def _build(
     # A fresh activation starts with no inner: the rewire belongs to the lifetime.
     return g.node(
         [outer],
-        _run(g, node_name, mode, capacity, project),
+        _run(g, node_name, g._node_id(outer), mode, capacity, project),
         node_name,
         recipe=saved,
         **MANUAL,
@@ -279,7 +300,8 @@ def _restore(mode: str) -> Callable[[Any, RecipeContext], Any]:
         ):
             msg = f"{at.name}: its saved capacity is not a positive integer"
             raise GraphReflyValueError(msg)
-        return _run(at.graph, at.name, mode, capacity, callback_of(at, config.get("project")))
+        project = callback_of(at, config.get("project"))
+        return _run(at.graph, at.name, at.deps[0], mode, capacity, project)
 
     return factory
 

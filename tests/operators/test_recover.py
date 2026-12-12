@@ -83,6 +83,17 @@ def test_an_inner_builder_that_places_its_node_elsewhere_is_refused(operator: An
 
 
 @pytest.mark.parametrize("operator", [op.retry, op.repeat])
+def test_an_inner_builder_that_places_a_state_is_refused(operator: Any) -> None:
+    """A restart renews the inner's instance (R-restart@3), and a state has none to renew."""
+
+    g = Graph()
+    a = g.state(name="a")
+    with pytest.raises(GraphReflyValueError, match="exactly one node, a computed one, at r/inner"):
+        operator(g, [a], lambda g_, _deps, name: g_.state(7, name=name), name="r")
+    assert g.find("r") is None
+
+
+@pytest.mark.parametrize("operator", [op.retry, op.repeat])
 def test_an_inner_builder_that_places_two_nodes_is_refused(operator: Any) -> None:
     def two(g_: Graph, deps: list[Any], name: str) -> Any:
         first = op.map(g_, deps[0], abs, name=f"{name}-first")

@@ -528,6 +528,114 @@ def test_c61_a_switch_map_never_run_restores_beside_a_hosts_state_at_its_inners_
     _restore_inner(g.checkpoint())
 
 
+# Codex's fifth re-review, 2026-12-12, F5: what a live operator depends on is checked by what its
+# own function admits, not by which registry entry built it nor by its declared dependencies.
+
+
+def _forwarding(ref: str) -> Any:
+    return lambda config, at: _REGISTRY[ref](config, at)
+
+
+_REFS = {
+    "switch_map": "operators.switchMap",
+    "merge_map": "operators.mergeMap",
+    "concat_map": "operators.concatMap",
+    "exhaust_map": "operators.exhaustMap",
+    "catch_error": "operators.catchError",
+}
+
+
+def _record(checkpoint: dict[str, Any], name: str = "s") -> Any:
+    return next(n for n in checkpoint["nodes"] if n["id"] == name)
+
+
+def test_c61_a_switched_catch_error_over_a_state_is_refused_with_its_source_edited_too() -> None:
+    checkpoint = _slot_as(_with_inner("catch_error", live=True), "b")
+    _record(checkpoint)["deps"] = ["s/inner"]
+    with pytest.raises(GraphReflyRestoreError, match=_UNBUILT_S):
+        _restore_inner(checkpoint)
+
+
+@pytest.mark.parametrize("operator", _PLACES_INNER)
+def test_c61_a_live_operator_is_refused_under_an_entry_that_calls_the_built_in_one(
+    operator: str,
+) -> None:
+    checkpoint = _with_inner(operator, live=True)
+    forwarding = {_REFS[operator]: _forwarding(_REFS[operator])}
+    with pytest.raises(GraphReflyRestoreError, match=_UNBUILT_S):
+        _restore_inner(_slot_as(checkpoint, "b"), **forwarding)
+    for live in (True, False):
+        g = _restore_inner(_with_inner(operator, live=live), **forwarding)
+        s, b = g.find("s"), g.find("b")
+        assert s is not None and isinstance(b, api.State)
+        values = _collect(s)
+        b.set(5)
+        assert values[-1] == 5
+
+
+@pytest.mark.parametrize("operator", _PLACES_INNER)
+def test_c61_a_live_operator_is_refused_over_lifetime_dependencies_no_run_of_it_requests(
+    operator: str,
+) -> None:
+    """Another node in the inner's place, the inner twice, and the inner ahead of the source."""
+
+    checkpoint = _with_inner(operator, live=True)
+    inner = _record(checkpoint)["saved"]["deps"][-1]
+    for deps in (["a", "twice"], ["a", inner, inner], [inner, "a"], ["twice"]):
+        edited = copy.deepcopy(checkpoint)
+        saved = _record(edited)["saved"]
+        saved.update(deps=deps, inputs=[saved["inputs"][0] for _ in deps])
+        with pytest.raises(GraphReflyRestoreError, match=_UNBUILT_S):
+            _restore_inner(edited)
+
+
+def test_c61_a_live_merge_map_is_refused_over_a_position_beyond_its_capacity() -> None:
+    g = Graph()
+    a, b = g.state(1, name="a"), g.state(2, name="b")
+    g.retain(op.merge_map(g, a, lambda _value: b, 1, name="s", recipe=Recipe("follow")))
+    checkpoint = g.checkpoint()
+    checkpoint["nodes"].append({**copy.deepcopy(_record(checkpoint, "s/inner")), "id": "s/inner1"})
+    _restore_inner(checkpoint)
+    _record(checkpoint)["saved"]["deps"] = ["a", "s/inner1"]
+    with pytest.raises(GraphReflyRestoreError, match=_UNBUILT_S):
+        _restore_inner(checkpoint)
+
+
+@pytest.mark.parametrize("operator", _PLACES_INNER)
+def test_an_ended_operator_restores_whatever_else_its_record_holds(operator: str) -> None:
+    """A guard: of an ended node only the values and the terminal are read."""
+
+    checkpoint = _slot_as(_with_inner(operator, live=True), "b")
+    _record(checkpoint)["saved"]["ended"] = ["COMPLETE"]
+    restored = _restore_inner(checkpoint)
+    assert _record(restored.checkpoint())["saved"] == {"values": [2], "ended": ["COMPLETE"]}
+
+
+@pytest.mark.parametrize("operator", _PLACES_INNER)
+def test_an_operator_whose_rewire_was_refused_is_captured_and_restores(operator: str) -> None:
+    """A guard: the inner's node is there already and is replaced after the wave, and then the
+    rewire to one that depends on the operator is refused. Its private state is then ahead of its
+    dependencies, and nothing was edited."""
+
+    g = Graph(report=lambda _problem: None)
+    a, b = g.state(1, name="a"), g.state(2, name="b")
+    follows = [b]
+    s = getattr(op, operator)(g, a, lambda _value: follows[0], name="s", recipe=Recipe("follow"))
+    release = g.retain(s)
+    if operator == "catch_error":
+        a.error("boom")
+    release()
+    follows[0] = s
+    g.retain(s)
+    checkpoint = g.checkpoint()
+    saved = _record(checkpoint)["saved"]
+    assert saved["ended"] is None
+    assert "deps" not in saved
+    assert saved["state"].get("switched") or len(saved["state"]["inners"]) == 1
+    again = _restore_inner(checkpoint).checkpoint()
+    assert _record(again)["saved"] == saved
+
+
 def test_pausable_of_is_refused_over_one_state_twice_and_over_a_computed_lock() -> None:
     """As the root's ``pausableOf``; over one state twice it was given until 2026-12-12."""
 

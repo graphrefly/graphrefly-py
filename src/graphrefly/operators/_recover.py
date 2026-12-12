@@ -14,11 +14,12 @@ its handle. A retry's delay runs on the graph's clock (graphrefly-py:D26).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Set as AbstractSet
 from typing import Any
 
 from graphrefly import _kernel as _k
-from graphrefly._facade import Ctx, Graph, Node, Recipe, RecipeContext
+from graphrefly._facade import Ctx, Graph, Node, Recipe, RecipeContext, State, _Admitting
 from graphrefly._modules import MODULE_RECIPES, RetryPolicy, _owner
 from graphrefly.exceptions import GraphReflyValueError
 from graphrefly.operators._common import (
@@ -33,7 +34,7 @@ from graphrefly.operators._common import (
 )
 from graphrefly.operators._higher_order import errored, node_result, place_relay
 
-#: ``inner(g, deps, name)`` places one node of the set at ``name`` and returns it.
+#: ``inner(g, deps, name)`` places one computed node of the set at ``name`` and returns it.
 type InnerBuilder = Callable[[Graph, list[Node[Any]], str], Node[Any]]
 
 _OWNER_REF = "restart.owner"
@@ -42,7 +43,9 @@ _OWNER_REF = "restart.owner"
 # ---- catch_error -----------------------------------------------------------------------------
 
 
-def _catch_run(graph: Graph, name: str, handler: Callable[[Any], Any]) -> Callable[[Ctx], None]:
+def _catch_run(
+    graph: Graph, name: str, source_id: str, handler: Callable[[Any], Any]
+) -> _Admitting:
     inner_name = f"{name}/inner"
 
     def run(ctx: Ctx) -> None:
@@ -73,7 +76,14 @@ def _catch_run(graph: Graph, name: str, handler: Callable[[Any], Any]) -> Callab
         ctx.rewire([place_relay(graph, inner_name, replacement)])
         ctx.state = {"switched": True}
 
-    return run
+    def admits(state: object, deps: Sequence[str], computed: AbstractSet[str]) -> bool:
+        # Its source, or, once it switched, its replacement, a computed node.
+        switched = isinstance(state, dict) and state.get("switched") is True
+        if switched and list(deps) == [inner_name]:
+            return inner_name in computed
+        return list(deps) == [source_id]
+
+    return _Admitting(run, admits)
 
 
 def catch_error(
@@ -90,7 +100,8 @@ def catch_error(
     ``handler``, it can be restored, on its replacement if it had switched."""
 
     run_name = place(g, name, "catchError", places_under=True)
-    run = _catch_run(g, run_name, check_callable("catchError", handler))
+    check_callable("catchError", handler)
+    run = _catch_run(g, run_name, g._node_id(src), handler)
     return g.node(
         [src],
         run,
@@ -129,10 +140,15 @@ def _owned(
     before = {described["id"] for described in g.describe()}
     built = inner(g, list(dep_list), inner_name)
     placed = {described["id"] for described in g.describe()} - before
-    if placed != {inner_name} or not isinstance(built, Node) or built.name != inner_name:
+    if (
+        placed != {inner_name}
+        or not isinstance(built, Node)
+        or isinstance(built, State)  # it has no instance a restart could renew (R-restart@3)
+        or built.name != inner_name
+    ):
         msg = (
-            f"{default} {prefix}: its inner builder must place exactly one node, at "
-            f"{inner_name}, and return it; it placed {sorted(placed)} and returned {built!r}"
+            f"{default} {prefix}: its inner builder must place exactly one node, a computed one, "
+            f"at {inner_name}, and return it; it placed {sorted(placed)} and returned {built!r}"
         )
         raise GraphReflyValueError(msg)
     restart_state = g.state(name=f"{prefix}/restart")
@@ -198,7 +214,9 @@ def repeat(
 RECIPES: dict[str, Callable[[Any, RecipeContext], Any]] = {
     "operators.catchError": over(
         1,
-        lambda config, at: _catch_run(at.graph, at.name, callback_of(at, config.get("handler"))),
+        lambda config, at: _catch_run(
+            at.graph, at.name, at.deps[0], callback_of(at, config.get("handler"))
+        ),
     ),
     # The restart module's owner, so OPERATOR_RECIPES alone restores a retry or a repeat.
     _OWNER_REF: MODULE_RECIPES[_OWNER_REF],

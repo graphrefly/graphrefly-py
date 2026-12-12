@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from importlib import metadata
 from importlib.metadata import PackageNotFoundError
@@ -145,6 +146,26 @@ class RecipeContext:
     name: str
     make: Callable[[str, object, str], tuple[NodeCallback, SetupCallback | None]]
     deps: tuple[str, ...] = ()
+
+
+class _Admitting:
+    """The function of an operator that places nodes of its own and rewires to them, with its
+    check for a restore: ``admits(state, deps, computed)`` says whether it could have had a
+    lifetime over ``deps`` with that private state, the ids of the computed nodes given
+    (R-checkpoint@4)."""
+
+    __slots__ = ("_run", "admits")
+
+    def __init__(
+        self,
+        run: Callable[[Ctx], None],
+        admits: Callable[[object, Sequence[str], AbstractSet[str]], bool],
+    ) -> None:
+        self._run = run
+        self.admits = admits
+
+    def __call__(self, ctx: Ctx) -> None:
+        self._run(ctx)
 
 
 def _refuse_unbuilt() -> NoReturn:
@@ -1497,8 +1518,6 @@ def restore_graph(
     ``runner`` for the jobs of the async nodes (graphrefly-py:D36).
     """
 
-    from graphrefly.operators import _PLACES_INNERS
-
     if not isinstance(registry, Mapping):
         msg = "registry must map recipe refs to factories"
         raise GraphReflyValueError(msg)
@@ -1526,10 +1545,13 @@ def restore_graph(
         return callback, setup
 
     sugar_of = _sugar_by_node({"nodes": admitted.nodes})
-    rewired = {
-        node["id"]: deps for node in admitted.nodes if (deps := (node["saved"] or {}).get("deps"))
+    # The lifetimes to come back: of a node never run, or ended, none does (R-checkpoint@4).
+    live = {
+        node["id"]: node["saved"]
+        for node in admitted.nodes
+        if node["saved"] is not None and node["saved"]["ended"] is None
     }
-    states = {node["id"] for node in admitted.nodes if node["kind"] == "state"}
+    computed = {node["id"] for node in admitted.nodes if node["kind"] == "node"}
 
     def adapt(ref: str) -> _checkpoint.Factory:
         def make(config: object, at: _checkpoint.RecipeContext) -> _checkpoint.Built:
@@ -1541,15 +1563,17 @@ def restore_graph(
                 _restored_over(at)
             elif sugar == "producer":
                 _restored_over(at, 0)
-                if at.id in rewired:
+                if live.get(at.id, {}).get("deps"):
                     _refuse_unbuilt()
-            elif any(registry[ref] is factory for factory in _PLACES_INNERS) and (
-                # The inners such an operator rewires to are computed nodes, so beside its
-                # source none of its lifetime's dependencies is a state.
-                states.intersection(rewired.get(at.id, ())) - set(at.deps)
+            callback, setup = build(ref, config, at.id)
+            # Whatever registry entry gave the function, it knows the lifetimes it could have had.
+            saved = live.get(at.id)
+            if (
+                isinstance(callback, _Admitting)
+                and saved is not None
+                and not callback.admits(saved.get("state"), saved.get("deps", at.deps), computed)
             ):
                 _refuse_unbuilt()
-            callback, setup = build(ref, config, at.id)
             if sugar is not None:  # a derived, effect or producer: the same gate again
                 if setup is not None:
                     msg = f"recipe {ref} for the {sugar} {at.id} gives a setup; sugar has none"
