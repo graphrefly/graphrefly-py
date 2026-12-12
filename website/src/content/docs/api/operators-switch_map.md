@@ -9,7 +9,7 @@ description: "Follow the Node ``project`` returns for the latest outer value, re
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_higher_order.py:208`
+**Source:** `src/graphrefly/operators/_higher_order.py:229`
 
 ## Signature
 

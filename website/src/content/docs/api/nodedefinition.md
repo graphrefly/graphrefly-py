@@ -9,7 +9,7 @@ description: "A node's current definition: declared dependencies, callback, setu
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_facade.py:183`
+**Source:** `src/graphrefly/_facade.py:204`
 
 ## Signature
 

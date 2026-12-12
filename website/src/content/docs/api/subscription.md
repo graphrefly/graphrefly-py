@@ -9,7 +9,7 @@ description: "What subscribe, observe and retain return: call it to stop (R-grap
 
 **Kind:** class
 
-**Source:** `src/graphrefly/_facade.py:336`
+**Source:** `src/graphrefly/_facade.py:357`
 
 ## Signature
 

@@ -9,7 +9,7 @@ description: "Start the inner again when it completes normally, until ``rounds``
 
 **Kind:** function
 
-**Source:** `src/graphrefly/operators/_recover.py:174`
+**Source:** `src/graphrefly/operators/_recover.py:190`
 
 ## Signature
 
