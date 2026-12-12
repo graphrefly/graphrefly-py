@@ -41,6 +41,12 @@ def _forward(ctx: Any) -> None:
             ctx.down([("DATA", value) for value in values])
 
 
+def _collect(node: Node[Any]) -> list[Any]:
+    values: list[Any] = []
+    node.subscribe(lambda wave: values.extend(m[1] for m in wave if m[0] == "DATA"))
+    return values
+
+
 _HOST_RECIPES: dict[str, Any] = {
     "id": lambda _config, _at: lambda value: value,
     "yes": lambda _config, _at: lambda _value: True,
@@ -262,6 +268,39 @@ def test_c61_a_restore_refuses_a_holder_or_an_owner_whose_control_is_not_a_plain
         GraphReflyRestoreError, match=rf"^not restorable: {owner}: {UNBUILT_DEPENDENCIES}$"
     ):
         _restore(edited)
+
+
+def _inner_as(checkpoint: dict[str, Any], source: str) -> dict[str, Any]:
+    """``checkpoint`` with retry's inner replaced by the record of ``source``."""
+
+    edited = copy.deepcopy(checkpoint)
+    record = {**next(n for n in edited["nodes"] if n["id"] == source), "id": "retry/inner"}
+    edited["nodes"] = [record if n["id"] == "retry/inner" else n for n in edited["nodes"]]
+    return edited
+
+
+def test_c61_a_restore_refuses_an_owner_whose_inner_is_a_plain_state() -> None:
+    """Each restart replaces the inner (R-restart@3) and a state is never replaced
+    (R-node@4): restored, the owner ended at its first restart (Codex's fourth re-review of
+    2026-12-11, finding 1)."""
+
+    with pytest.raises(
+        GraphReflyRestoreError, match=rf"^not restorable: retry: {UNBUILT_DEPENDENCIES}$"
+    ):
+        _restore(_inner_as(_every_recipe(), "b"))
+
+
+@pytest.mark.parametrize("source", ["retry/inner", "map", "zip"])
+def test_c61_an_owner_restores_and_restarts_over_its_inner_or_another_computed_node(
+    source: str,
+) -> None:
+    restored = _restore(_inner_as(_every_recipe(), source))
+    owner = restartable_of(restored, "retry")
+    values = _collect(owner.node)
+    assert len(values) == 1
+    owner.restart()
+    assert values == [values[0]] * 2
+    assert owner.node.status.output == "open"
 
 
 def test_c61_two_pausables_over_one_lock_state_restore() -> None:

@@ -684,10 +684,11 @@ def _restore_pausable(_config: Any, at: RecipeContext) -> NodeCallback:
 
 
 def _restore_owner(config: Any, at: RecipeContext) -> tuple[NodeCallback, SetupCallback]:
-    # Built over its own dependencies, then its inner and its restart state, a plain state
-    # (R-checkpoint@4).
-    built_over = (*config["deps"], f"{at.name}/inner", f"{at.name}/restart")
-    if at.deps != built_over or not _is_state(at, built_over[-1]):
+    # Built over its own dependencies, then its inner, a computed node each restart replaces,
+    # and its restart state, a plain state (R-checkpoint@4, R-restart@3).
+    inner, restart = f"{at.name}/inner", f"{at.name}/restart"
+    built_over = (*config["deps"], inner, restart)
+    if at.deps != built_over or _is_state(at, inner) or not _is_state(at, restart):
         _refuse_unbuilt()
     retry = RetryPolicy(**config["retry"])
     return _owner(at.graph, at.name, list(config["deps"]), config["rounds"], retry)
