@@ -459,6 +459,52 @@ def test_c1b_a_refusal_reason_does_not_format_a_value_of_the_wrong_type(
         assert group.inbound["y"].status.output == "open"
 
 
+class _RaisingHash(str):
+    error: type[Exception] = ValueError
+
+    def __hash__(self) -> int:
+        raise self.error("no hash")
+
+
+class _RaisingLookupHash(_RaisingHash):
+    error = LookupError
+
+
+@pytest.mark.parametrize("name", [_RaisingHash, _RaisingLookupHash], ids=["value", "lookup"])
+@pytest.mark.parametrize("where", ["edge", "type"])
+def test_c1b_a_str_whose_hash_raises_is_refused_and_the_next_cause_delivered(
+    where: str, name: type[_RaisingHash]
+) -> None:
+    """R-bridge@2: a frame whose edge id or message type has a ``__hash__`` that raises, not
+    TypeError alone, is refused whole and the gate goes on (Codex's fourth re-review of
+    2026-12-11, finding 7)."""
+
+    x = (
+        graphrefly.WireEdgeArrays(name("x"), ((("DATA", b"v"),),))
+        if where == "edge"
+        else graphrefly.WireEdgeArrays("x", (((name("DATA"), b"v"),),))  # type: ignore[arg-type]
+    )
+    with Graph() as g:
+        deliver: list[Callable[[object], None]] = []
+
+        def open_(d: Callable[[object], None]) -> None:
+            deliver.append(d)
+
+        frames = frame_source(g, open_, name="frames")
+        group = wire_edge_group_in(g, group="g", frames=frames, edges=["x", "y"], name="in")
+        issues = collect(group.issues)
+        xs, ys = collect(group.inbound["x"]), collect(group.inbound["y"])
+        hand = deliver[-1]
+        valid = graphrefly.WireEdgeArrays("y", ((("DATA", b"good"),),))
+        hand(WireEdgeCause("g", "s", 1, (valid, x)))
+        assert [(i.kind, i.cause) for i in issues] == [("refused", 1)]
+        assert (xs, ys) == ([], [])
+        hand(WireEdgeCause("g", "s", 2, (valid,)))
+        assert [i.kind for i in issues] == ["refused"]
+        assert ys == [b"good"]
+        assert group.inbound["y"].status.output == "open"
+
+
 # ---- C-1c: explicit ack-timeout ingress ------------------------------------------------------
 
 

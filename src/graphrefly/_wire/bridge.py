@@ -25,7 +25,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-from graphrefly._kernel import COMPLETE, DATA, ERROR, INVALIDATE, Ctx, Dep, Graph, Message
+from graphrefly._kernel import COMPLETE, DATA, ERROR, FATAL, INVALIDATE, Ctx, Dep, Graph, Message
 from graphrefly._kernel.graph import BOUNDARY_NAME_ERROR, NAME_ERROR
 from graphrefly._wire.protobuf import WireEdgeArrays, WireEdgeCause
 
@@ -258,9 +258,13 @@ class _BadFrame(Exception):
 
 
 def _hashable(name: str) -> bool:
+    # A str subclass's own __hash__ may raise anything; a fatal one goes to the caller
+    # (graphrefly-py:D2).
     try:
         hash(name)
-    except TypeError:
+    except FATAL:
+        raise
+    except Exception:
         return False
     return True
 
@@ -294,8 +298,8 @@ def _view_after(
             raise _BadFrame("an edge entry is not WireEdgeArrays")
         edge = entry.edge_id
         # Checked for type first, with a reason that does not format the value: formatting
-        # an int past the conversion limit raises ValueError, and an unhashable str, one
-        # whose hash is None, raises TypeError in a set lookup; either would end the gate.
+        # an int past the conversion limit raises ValueError, and a str subclass whose hash
+        # is None or raises fails a set lookup; either would end the gate.
         if not isinstance(edge, str):
             raise _BadFrame("an edge id is not a str")
         if not _hashable(edge) or edge not in known:
