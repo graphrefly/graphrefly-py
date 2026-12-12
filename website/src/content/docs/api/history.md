@@ -9,7 +9,7 @@ description: "A node whose value is the list of the last ``n`` waves in which ``
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_modules.py:221`
+**Source:** `src/graphrefly/_modules.py:225`
 
 ## Signature
 

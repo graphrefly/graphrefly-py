@@ -98,6 +98,12 @@ OPERATOR_RECIPES: dict[str, Any] = (
     | _async_recipes
 )
 
+# The recipes of the operators that place each inner in a node of their own and rewire to it.
+_PLACES_INNERS = tuple(
+    OPERATOR_RECIPES[f"operators.{name}"]
+    for name in ("switchMap", "mergeMap", "concatMap", "exhaustMap", "catchError")
+)
+
 __all__ = [
     "OPERATOR_RECIPES",
     "audit_time",

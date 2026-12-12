@@ -1497,6 +1497,8 @@ def restore_graph(
     ``runner`` for the jobs of the async nodes (graphrefly-py:D36).
     """
 
+    from graphrefly.operators import _PLACES_INNERS
+
     if not isinstance(registry, Mapping):
         msg = "registry must map recipe refs to factories"
         raise GraphReflyValueError(msg)
@@ -1524,7 +1526,10 @@ def restore_graph(
         return callback, setup
 
     sugar_of = _sugar_by_node({"nodes": admitted.nodes})
-    rewired = {node["id"] for node in admitted.nodes if (node["saved"] or {}).get("deps")}
+    rewired = {
+        node["id"]: deps for node in admitted.nodes if (deps := (node["saved"] or {}).get("deps"))
+    }
+    states = {node["id"] for node in admitted.nodes if node["kind"] == "state"}
 
     def adapt(ref: str) -> _checkpoint.Factory:
         def make(config: object, at: _checkpoint.RecipeContext) -> _checkpoint.Built:
@@ -1538,6 +1543,12 @@ def restore_graph(
                 _restored_over(at, 0)
                 if at.id in rewired:
                     _refuse_unbuilt()
+            elif any(registry[ref] is factory for factory in _PLACES_INNERS) and (
+                # The inners such an operator rewires to are computed nodes, so beside its
+                # source none of its lifetime's dependencies is a state.
+                states.intersection(rewired.get(at.id, ())) - set(at.deps)
+            ):
+                _refuse_unbuilt()
             callback, setup = build(ref, config, at.id)
             if sugar is not None:  # a derived, effect or producer: the same gate again
                 if setup is not None:

@@ -195,7 +195,11 @@ def pausable_of(graph: Graph, name: str, control: PauseControl | None = None) ->
         definition = graph.definition(node)
         deps = definition.deps
         locks = deps[1] if len(deps) == 2 else None
-        if definition.callback is not _pausable_run or not isinstance(locks, State):
+        if (
+            definition.callback is not _pausable_run
+            or not isinstance(locks, State)
+            or deps[0] is locks
+        ):
             msg = f"{name} is not a pausable: its second input is not a lock state"
             raise GraphReflyValueError(msg)
         control = PauseControl(locks)

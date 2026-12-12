@@ -9,7 +9,7 @@ description: "The handle of the restart owner ``name``, after a restore."
 
 **Kind:** function
 
-**Source:** `src/graphrefly/_modules.py:663`
+**Source:** `src/graphrefly/_modules.py:667`
 
 ## Signature
 

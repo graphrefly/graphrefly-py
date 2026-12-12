@@ -25,7 +25,7 @@ from graphrefly._modules import (
     pullable_of,
     restartable_of,
 )
-from graphrefly.exceptions import GraphReflyRestoreError
+from graphrefly.exceptions import GraphReflyRestoreError, GraphReflyValueError
 
 
 class _Runner:
@@ -403,3 +403,142 @@ def test_c61_a_relay_is_refused_over_any_number_but_one_and_a_rewire_restores() 
     saved = next(n for n in hot["nodes"] if n["id"] == "s")["saved"]
     assert saved["deps"] == ["a", "s/inner"]  # the operator's lifetime dependencies
     _restore(hot)
+
+
+# The follow-up to Codex's fourth re-review, 2026-12-12: an operator that places its inner in a
+# node of its own rewires to it, and that node is always computed. A live operator saves it as a
+# dependency of its lifetime, so one whose record is a state's is refused, naming the operator.
+
+
+def _with_inner(operator: str, *, live: bool) -> dict[str, Any]:
+    """``s`` over a, its inner over b: active at the capture, or released before it."""
+
+    g = Graph(clock=ManualClock())
+    a, b, c = g.state(1, name="a"), g.state(2, name="b"), g.state(3, name="c")
+    g.node([c], _twice, "twice", recipe=Recipe("twice"))
+    build = getattr(op, operator)
+    release = g.retain(build(g, a, lambda _value: b, name="s", recipe=Recipe("follow")))
+    if operator == "catch_error":
+        a.error("boom")
+    if not live:
+        release()
+    return g.checkpoint()
+
+
+def _twice(ctx: Any) -> None:
+    for values in ctx.deps[0].waves:
+        if values:
+            ctx.down([("DATA", value * 2) for value in values])
+
+
+def _slot_as(checkpoint: dict[str, Any], name: str, slot: str = "s/inner") -> dict[str, Any]:
+    edited = copy.deepcopy(checkpoint)
+    record = next(n for n in edited["nodes"] if n["id"] == name)
+    edited["nodes"] = [
+        {**copy.deepcopy(record), "id": slot} if n["id"] == slot else n for n in edited["nodes"]
+    ]
+    return edited
+
+
+def _restore_inner(checkpoint: dict[str, Any], **more: Any) -> Graph:
+    registry = {**_REGISTRY, "twice": lambda _config, _at: _twice, **more}
+    return restore_graph(checkpoint, registry=registry, clock=ManualClock())
+
+
+_PLACES_INNER = ("switch_map", "merge_map", "concat_map", "exhaust_map", "catch_error")
+_UNBUILT_S = rf"^not restorable: s: {UNBUILT_DEPENDENCIES}$"
+
+
+@pytest.mark.parametrize("operator", _PLACES_INNER)
+def test_c61_a_live_operator_is_refused_over_a_state_in_its_inners_place(operator: str) -> None:
+    checkpoint = _with_inner(operator, live=True)
+    for cp in (checkpoint, _restore_inner(checkpoint).checkpoint()):
+        with pytest.raises(GraphReflyRestoreError, match=_UNBUILT_S):
+            _restore_inner(_slot_as(cp, "b"))
+
+
+@pytest.mark.parametrize("operator", _PLACES_INNER)
+def test_c61_an_operator_restores_over_its_own_inner_and_over_another_computed_one(
+    operator: str,
+) -> None:
+    """A guard: live and cold, and live over another computed node; restored twice."""
+
+    live = _with_inner(operator, live=True)
+    for checkpoint, over, factor in (
+        (live, "b", 1),
+        (_with_inner(operator, live=False), "b", 1),
+        (_slot_as(live, "twice"), "c", 2),
+    ):
+        g = _restore_inner(_restore_inner(checkpoint).checkpoint())
+        node, source = g.find("s"), g.find(over)
+        assert node is not None and isinstance(source, api.State)
+        values = _collect(node)
+        source.set(5)
+        assert values[-1] == 5 * factor
+        assert node.status.output == "open"
+
+
+def test_c61_a_live_merge_map_is_refused_over_a_state_in_either_inners_place() -> None:
+    g = Graph()
+    a, _b, _c = g.state("b", name="a"), g.state(2, name="b"), g.state(3, name="c")
+    g.retain(op.merge_map(g, a, lambda name: g.find(name), name="s", recipe=Recipe("named")))
+    a.set("c")
+    checkpoint = g.checkpoint()
+    saved = next(n for n in checkpoint["nodes"] if n["id"] == "s")["saved"]
+    assert saved["deps"] == ["a", "s/inner", "s/inner1"]
+    named = {"named": lambda _config, at: lambda name: at.graph.find(name)}
+    _restore_inner(checkpoint, **named)
+    for slot in ("s/inner", "s/inner1"):
+        with pytest.raises(GraphReflyRestoreError, match=_UNBUILT_S):
+            _restore_inner(_slot_as(checkpoint, "b", slot), **named)
+
+
+@pytest.mark.parametrize("ref", ["mine", "operators.switchMap", "operators.catchError"])
+def test_c61_a_hosts_own_node_that_rewired_to_a_state_restores(ref: str) -> None:
+    """A guard: under an operator's recipe name too, and from a factory that has no hash."""
+
+    def mine(ctx: Any) -> None:
+        if len(ctx.deps) == 1:
+            ctx.rewire([a, b])
+        else:
+            ctx.down([("DATA", ctx.deps[1].value)])
+
+    class Factory:
+        __hash__ = None  # type: ignore[assignment]
+
+        def __call__(self, _config: object, _at: api.RecipeContext) -> Any:
+            return mine
+
+    g = Graph()
+    a, b = g.state(1, name="a"), g.state(2, name="b")
+    g.retain(g.node([a], mine, "n", recipe=Recipe(ref)))
+    restored = _restore_inner(g.checkpoint(), **{ref: Factory()})
+    node, source = restored.find("n"), restored.find("b")
+    assert node is not None and isinstance(source, api.State)
+    values = _collect(node)
+    source.set(5)
+    assert values[-1] == 5
+
+
+def test_c61_a_switch_map_never_run_restores_beside_a_hosts_state_at_its_inners_name() -> None:
+    g = Graph()
+    a, b = g.state(1, name="a"), g.state(2, name="b")
+    op.switch_map(g, a, lambda _value: b, name="s", recipe=Recipe("follow"))
+    g.state(2, name="s/inner")
+    _restore_inner(g.checkpoint())
+
+
+def test_pausable_of_is_refused_over_one_state_twice_and_over_a_computed_lock() -> None:
+    """As the root's ``pausableOf``; over one state twice it was given until 2026-12-12."""
+
+    g = Graph()
+    b = g.state(["user"], name="b")
+    callback = g.definition(pausable(g, g.state(1, name="a"), "p").node).callback
+    assert callback is not None
+    computed = g.derived([b], lambda value: value, "computed")
+    g.node([b, b], callback, "twice")
+    g.node([b, computed], callback, "over")
+    for name in ("twice", "over"):
+        with pytest.raises(GraphReflyValueError):
+            pausable_of(g, name)
+    pausable_of(g, "p").pause("one")
